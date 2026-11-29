@@ -4,6 +4,7 @@
   const { sb, h, mount, shell, showMsg } = APP;
   const L = LIB;
   let sel = null;
+  const sels = { schedule: null, calendar: null };
   let seq = 0;
 
   APP.pages.schedule = () => page('schedule');
@@ -13,7 +14,13 @@
 
   async function page(kind) {
     const my = ++seq;
-    if (!sel || (sel.store && !L.myStores().includes(sel.store))) sel = L.initialSel();
+    // 排班表預設本月；行事曆預設顯示下個月（M+1）。各自記住選擇
+    sel = sels[kind];
+    if (!sel || (sel.store && !L.myStores().includes(sel.store))) {
+      sel = L.initialSel();
+      if (kind === 'calendar') { const n = sel.m === 12 ? { y: sel.y + 1, m: 1 } : { y: sel.y, m: sel.m + 1 }; sel.y = n.y; sel.m = n.m; }
+      sels[kind] = sel;
+    }
     const title = kind === 'schedule' ? '排班表' : '行事曆';
     if (!sel.store) {
       mount(...shell(kind, h('h2', {}, title), h('div', { class: 'msg info' }, '尚未授權任何店別，請聯絡管理員。')));
