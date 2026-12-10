@@ -141,8 +141,8 @@ input[type=date]{padding:9px 10px;border:1px solid #cfd6df;border-radius:10px;fo
 .sheet.ana.exporting{width:900px !important;padding:20px !important}
 .ana.exporting h3{font-size:44px;margin-bottom:12px}
 .ana.exporting h4{font-size:40px;margin:22px 0 10px}
-.ana.exporting table{font-size:36px !important;width:100% !important;table-layout:auto}
-.ana.exporting th,.ana.exporting td{padding:14px 10px !important;font-size:inherit !important}
+.ana.exporting table{font-size:32px !important;width:100% !important;table-layout:auto}
+.ana.exporting th,.ana.exporting td{padding:14px 8px !important;font-size:inherit !important;white-space:normal !important;word-break:keep-all;overflow-wrap:anywhere}
 .ana.exporting .tw{width:100% !important}
 .ana.exporting .meta{font-size:28px;line-height:1.5}
 .ana.exporting .meta,.ana.exporting .blk p{white-space:normal}
