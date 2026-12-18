@@ -87,18 +87,14 @@
     return `${nm}·${ac}·${z(tw.getMonth() + 1)}/${z(tw.getDate())} ${z(tw.getHours())}:${z(tw.getMinutes())}`;
   }
   function ghostTile(op) {
-    const text = ghostText(), k = 2, W = 300, H = 120;
+    const text = ghostText(), k = 2, W = 210, H = 84;
     const c = document.createElement('canvas'); c.width = W * k; c.height = H * k;
     const g = c.getContext('2d'); g.scale(k, k);
     g.font = '600 11px sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center';
     const put = (x, y, ang, col) => { g.save(); g.translate(x, y); g.rotate(ang * Math.PI / 180); g.fillStyle = col; g.fillText(text, 0, 0); g.restore(); };
     const blk = `rgba(0,0,0,${op})`, wht = `rgba(255,255,255,${op})`;
-    [[W / 2, H / 5, -8], [0, H * 4 / 5, -8], [W, H * 4 / 5, -8]].forEach((a) => { put(a[0], a[1], a[2], blk); });
-    [[W / 2, H * 4 / 5 + 5, -8], [0, H / 5 + 5, -8], [W, H / 5 + 5, -8]].forEach((a) => { put(a[0], a[1], a[2], wht); });
-    // 給 AI／OCR 看的聲明（水平小字，略深一點點以利辨識）
-    g.font = '600 8.5px sans-serif';
-    const n1 = AI_NOTICE_ZH, n2 = AI_NOTICE_EN;
-    [[blk, 1.8], [wht, 1.8]].forEach((a, i) => { g.fillStyle = a[0].replace(/[\d.]+\)$/, (op * a[1]).toFixed(3) + ')'); g.fillText(n1, W / 2, H / 2 - 5 + i * 0.6); g.fillText(n2, W / 2, H / 2 + 6 + i * 0.6); });
+    [[W / 2, H / 4, -12], [0, H * 3 / 4, -12], [W, H * 3 / 4, -12]].forEach((a) => { put(a[0], a[1], a[2], blk); });
+    [[W / 2, H * 3 / 4 + 6, -12], [0, H / 4 + 6, -12], [W, H / 4 + 6, -12]].forEach((a) => { put(a[0], a[1], a[2], wht); });
     return { url: c.toDataURL('image/png'), w: W, h: H };
   }
   let ghostEls = [], ghostObs = null, ghostBusy = false;
