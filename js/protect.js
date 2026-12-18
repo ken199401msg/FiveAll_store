@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const { sb, h, state, shell, mount, showMsg } = APP;
-  const DEF = { watermark: { on: true, title: '五眾店務管理', body: '{使用者} {時間}', opacity: 0.12, density: 3, angle: 45 }, protect: { on: true, ghost: true, ghostOp: 0.014 } };
+  const DEF = { watermark: { on: true, title: '五眾店務管理', body: '{使用者} {時間}', opacity: 0.12, density: 3, angle: 45 }, protect: { on: true, ghost: true, ghostOp: 0.014, fp: true } };
   let cfg = { watermark: Object.assign({}, DEF.watermark), protect: Object.assign({}, DEF.protect) };
   let loadedAt = 0, email = '';
   let overlay = null;
@@ -148,6 +148,54 @@
     g.putImageData(im, 0, 0);
   }
 
+
+  /* ---------- 內容指紋 ----------
+     每個帳號看到的畫面有十幾處「不影響數字」的措辭差異（總計／合計、元的寫法…），
+     由帳號代碼決定。即使外流圖被 AI 重新畫過、像素浮水印全沒了，措辭仍會留下。 */
+  const FP_RULES = [
+    ['總計', '合計'], ['業績總額', '業績合計'], ['指定率', '指定比率'], [/散客(?!數)/g, '散客數'],
+    ['客單價', '平均客單價'], ['休假', '休息'], [/來客(?!數)/g, '來客數'], [/\s+元/g, '元'],
+    ['：', ': '], ['（', '('], ['日均額', '日平均額'], ['工作日', '出勤日'], ['已營業天數', '營業天數'],
+    ['本月', '當月'], ['小計', '小　計']
+  ];
+  const FP_LABEL = ['總計', '業績總額', '指定率', '散客', '客單價', '休假', '來客', '數字後的「元」(有空格)', '全形冒號：', '全形括號（', '日均額', '工作日', '已營業天數', '本月', '小計'];
+  function fpBits() {
+    const id = (state.real && state.real.profile && state.real.profile.id) || (state.profile && state.profile.id) || '';
+    return fpOf(id);
+  }
+  function fpOf(id) {
+    let a = 0x811c9dc5, b = 0x1b873593;
+    for (let i = 0; i < id.length; i++) { a = Math.imul(a ^ id.charCodeAt(i), 16777619) >>> 0; b = Math.imul(b ^ id.charCodeAt(i), 0x85ebca6b) >>> 0; b ^= b >>> 13; }
+    return ((a ^ (b >>> 7)) >>> 0) & ((1 << FP_RULES.length) - 1);
+  }
+  const SKIP = /^(SELECT|OPTION|INPUT|TEXTAREA|SCRIPT|STYLE|BUTTON|CANVAS)$/;
+  function fpApply() {
+    const root = document.getElementById('app');
+    if (!root || !state.profile || !cfg.protect.on || cfg.protect.fp === false) return;
+    const bits = fpBits(), rules = FP_RULES.filter((r, i) => bits & (1 << i));
+    if (!rules.length) return;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentNode && SKIP.test(n.parentNode.nodeName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+    const nodes = []; while (w.nextNode()) nodes.push(w.currentNode);
+    nodes.forEach((n) => {
+      let t = n.nodeValue; if (!t || !t.trim()) return;
+      rules.forEach((r) => { t = typeof r[0] === 'string' ? t.split(r[0]).join(r[1]) : t.replace(r[0], r[1]); });
+      if (t !== n.nodeValue) n.nodeValue = t;
+    });
+  }
+  let fpTimer = 0, fpObs = null;
+  function fpWatch() {
+    const root = document.getElementById('app');
+    if (!root || fpObs) return;
+    fpObs = new MutationObserver(() => { cancelAnimationFrame(fpTimer); fpTimer = requestAnimationFrame(fpApply); });
+    fpObs.observe(root, { childList: true, subtree: true, characterData: true });
+    fpApply();
+  }
+  function meta() { // 給操作紀錄用：內容指紋碼、螢幕、裝置類型
+    const w = window.innerWidth, d = w <= 720 ? 'phone' : w <= 1100 ? 'tablet' : 'desktop';
+    let fp = ''; try { fp = fpBits().toString(16).padStart(4, '0'); } catch (e) { /* ignore */ }
+    return { fp, scr: `${w}x${window.innerHeight}@${window.devicePixelRatio || 1}`, dv: d };
+  }
+
   /* 供輸出圖片／PDF 使用：在要輸出的區塊內加上浮水印，回傳移除函式 */
   function attach(el) {
     if (!state.profile) return () => {};
@@ -184,6 +232,7 @@
     wire();
     paintOverlay();
     paintGhost();
+    fpWatch();
   }
   setInterval(() => { if (state.profile) { paintOverlay(); paintGhost(); } }, 60000); // 讓浮水印上的時間保持最新
 
@@ -208,6 +257,22 @@
     const gBox = h('input', { type: 'checkbox', checked: pr.ghost !== false, onchange: (e) => { pr.ghost = e.target.checked; } });
     const gOpLab = h('b', {}, ((pr.ghostOp || 0.014) * 100).toFixed(1) + '%');
     const gOp = h('input', { type: 'range', min: 0.5, max: 6, step: 0.5, value: (pr.ghostOp || 0.014) * 100, oninput: (e) => { pr.ghostOp = Number(e.target.value) / 100; gOpLab.textContent = Number(e.target.value).toFixed(1) + '%'; } });
+    const fBox = h('input', { type: 'checkbox', checked: pr.fp !== false, onchange: (e) => { pr.fp = e.target.checked; } });
+    const fpOut = h('div');
+    const fpSel = FP_RULES.map((r) => h('select', { style: 'width:auto' }, h('option', { value: '' }, '不確定'), h('option', { value: '0' }, '原詞'), h('option', { value: '1' }, '變體')));
+    const fpRun = h('button', { onclick: async () => {
+      const { data, error } = await sb.rpc('admin_list_users');
+      if (error) { fpOut.textContent = '讀取失敗：' + error.message; return; }
+      const ans = fpSel.map((x) => x.value);
+      const rows = (data || []).map((u) => {
+        const b = fpOf(u.id); let ok = 0, tot = 0;
+        ans.forEach((a, i) => { if (a === '') return; tot++; if (Number(a) === ((b >> i) & 1)) ok++; });
+        return { n: u.display_name || u.email, ok, tot };
+      }).sort((x, y) => (y.ok - x.ok));
+      fpOut.replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, ['帳號', '符合', '判斷數'].map((t) => h('th', {}, t)))),
+        h('tbody', {}, rows.map((r) => h('tr', {}, h('td', { class: 'l' }, r.n), h('td', {}, tot0(r)), h('td', {}, String(r.tot)))))));
+      function tot0(r) { return r.tot ? Math.round(r.ok / r.tot * 100) + '%' : '—'; }
+    } }, '比對');
     const rvMsg = h('p', { class: 'meta' }, '選一張外流的截圖，工具會把極淡的追蹤文字放大顯影，可看出是誰、何時登入時截的。');
     const rvCv = h('canvas', { style: 'max-width:100%;border:1px solid var(--line);margin-top:8px;display:none' });
     let rvImg = null;
@@ -245,6 +310,12 @@
         h('label', { class: 'inl' }, gBox, ' 隱形追蹤浮水印（肉眼幾乎看不到，整頁鋪滿，截圖／長截圖／分享圖片皆保留，輸出的圖片與 PDF 也會帶）'),
         h('label', {}, '隱形程度（越低越看不見，但顯影越難；建議 1～2%） ', gOpLab, gOp),
         h('hr'),
+        h('label', { class: 'inl' }, fBox, ' 內容指紋（每個帳號畫面有十幾處不影響數字的措辭差異，外流圖被 AI 重畫後仍可追查）'),
+        h('b', {}, '比對外流內容'),
+        h('p', { class: 'meta' }, '看外流圖上每一組詞是「原詞」還是「變體」，看不出來就選不確定，按比對，符合率最高的帳號就是來源。'),
+        h('div', { class: 'tw' }, h('table', {}, h('tbody', {}, FP_RULES.map((r, i) => h('tr', {}, h('td', { class: 'l' }, FP_LABEL[i]), h('td', { class: 'l' }, r[1]), h('td', {}, fpSel[i])))))),
+        fpRun, fpOut,
+        h('hr'),
         h('b', {}, '截圖顯影（追查外流來源）'),
         rvMsg, rvFile, h('label', {}, '放大倍率 ', rvGainLab, rvGain), rvCv,
         h('hr'),
@@ -253,5 +324,5 @@
     repaint();
   }
   APP.pages.wmset = renderSettings;
-  APP.protect = { refresh, attach, pattern, paintGhost };
+  APP.protect = { refresh, attach, pattern, paintGhost, meta };
 })();

@@ -33,7 +33,9 @@
   }
   function logAction(action, detail) {
     if (!state.profile || state.profile.role === 'pending' || !state.profile.is_active) return;
-    sb.rpc('log_action', { p_action: action, p_detail: detail || null }).then(() => {}, () => {});
+    let d = detail || null;
+    try { if (APP.protect && APP.protect.meta) d = Object.assign({}, d, APP.protect.meta()); } catch (e) { /* ignore */ }
+    sb.rpc('log_action', { p_action: action, p_detail: d }).then(() => {}, () => {});
   }
 
   /* ---------- 登入／註冊 ---------- */
@@ -147,7 +149,7 @@
   const canEdit = () => { const p = state.profile; return !!p && (p.role === 'admin' || p.role === 'manager' || (p.role === 'accountant' && (!!p.can_edit || !!p.can_high))); };
   const canEditCal = () => { const p = state.profile; return !!p && (p.role === 'admin' || p.role === 'manager' || (p.role === 'accountant' && !!p.can_high)); }; // 行事曆：一般帳務不可修改
   const canOpen = (k) => !(state.profile.role === 'accountant' && !(ACCT_PAGES.includes(k) || (k === 'analysis' && (state.profile.can_analysis || state.profile.can_high)) || (k === 'petty' && (state.profile.can_petty || state.profile.can_high)) || (k === 'schedule' && state.profile.can_high)));
-  const VER = 74;
+  const VER = 75;
   /* 資料更新時間：最新一筆日報的日期與寫入時間 */
   function updateBadge() {
     const el = h('div', { class: 'upd' }, '資料更新時間：讀取中…');
