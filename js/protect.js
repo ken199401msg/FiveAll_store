@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const { sb, h, state, shell, mount, showMsg } = APP;
-  const DEF = { watermark: { on: true, title: '五眾店務管理', body: '{使用者} {時間}', opacity: 0.12, density: 3, angle: 45 }, protect: { on: true, ghost: true, ghostOp: 0.035 } };
+  const DEF = { watermark: { on: true, title: '五眾店務管理', body: '{使用者} {時間}', opacity: 0.12, density: 3, angle: 45 }, protect: { on: true, ghost: true, ghostOp: 0.014 } };
   let cfg = { watermark: Object.assign({}, DEF.watermark), protect: Object.assign({}, DEF.protect) };
   let loadedAt = 0, email = '';
   let overlay = null;
@@ -90,7 +90,7 @@
     const g = c.getContext('2d'); g.scale(k, k);
     g.font = '600 11px sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'center';
     const put = (x, y, ang, col) => { g.save(); g.translate(x, y); g.rotate(ang * Math.PI / 180); g.fillStyle = col; g.fillText(text, 0, 0); g.restore(); };
-    const blk = `rgba(0,0,0,${op})`, wht = `rgba(255,255,255,${op * 1.3})`;
+    const blk = `rgba(0,0,0,${op})`, wht = `rgba(255,255,255,${op})`;
     [[W / 2, H / 4, -12], [0, H * 3 / 4, -12], [W, H * 3 / 4, -12]].forEach((a) => { put(a[0], a[1], a[2], blk); });
     [[W / 2, H * 3 / 4 + 6, -12], [0, H / 4 + 6, -12], [W, H / 4 + 6, -12]].forEach((a) => { put(a[0], a[1], a[2], wht); });
     return { url: c.toDataURL('image/png'), w: W, h: H };
@@ -104,10 +104,10 @@
     try {
       ghostEls.forEach((e) => e.remove()); ghostEls = [];
       if (!state.profile || !cfg.protect.on || cfg.protect.ghost === false) { if (ghostObs) ghostObs.disconnect(); return; }
-      const t = ghostTile(Math.min(0.12, Math.max(0.01, Number(cfg.protect.ghostOp) || 0.035)));
+      const t = ghostTile(Math.min(0.12, Math.max(0.004, Number(cfg.protect.ghostOp) || 0.014)));
       if (getComputedStyle(document.body).position === 'static') document.body.style.position = 'relative';
       document.body.style.minHeight = '100vh';
-      [true, false].forEach((fx) => { const d = document.createElement('div'); d.className = 'gx'; d.setAttribute('aria-hidden', 'true'); d.style.cssText = ghostCss(fx, t); document.body.append(d); ghostEls.push(d); });
+      [false].forEach((fx) => { const d = document.createElement('div'); d.className = 'gx'; d.setAttribute('aria-hidden', 'true'); d.style.cssText = ghostCss(fx, t); document.body.append(d); ghostEls.push(d); });
       if (!ghostObs) ghostObs = new MutationObserver(() => { // 被刪除或改樣式 → 立即重建
         const bad = ghostEls.some((e) => !document.body.contains(e) || !/background-image/.test(e.getAttribute('style') || '') || e.style.display === 'none' || e.style.visibility === 'hidden' || e.style.opacity === '0');
         if (bad) setTimeout(paintGhost, 0);
@@ -118,7 +118,7 @@
     } finally { setTimeout(() => { ghostBusy = false; }, 0); }
   }
   function ghostLayer() { // 輸出圖片／PDF 內使用
-    const t = ghostTile(Math.min(0.12, Math.max(0.01, Number(cfg.protect.ghostOp) || 0.035)) * 1.15);
+    const t = ghostTile(Math.min(0.12, Math.max(0.004, Number(cfg.protect.ghostOp) || 0.014)) * 1.15);
     const d = document.createElement('div'); d.className = 'gx'; d.style.cssText = ghostCss(false, t).replace('2147482000', '4'); return d;
   }
 
@@ -201,13 +201,13 @@
     const ag = h('input', { type: 'range', min: -90, max: 90, step: 5, value: w.angle == null ? 45 : w.angle, oninput: (e) => { w.angle = Number(e.target.value); agLab.textContent = e.target.value + '°'; repaint(); } });
     const pBox = h('input', { type: 'checkbox', checked: pr.on, onchange: (e) => { pr.on = e.target.checked; } });
     const gBox = h('input', { type: 'checkbox', checked: pr.ghost !== false, onchange: (e) => { pr.ghost = e.target.checked; } });
-    const gOpLab = h('b', {}, ((pr.ghostOp || 0.035) * 100).toFixed(1) + '%');
-    const gOp = h('input', { type: 'range', min: 1, max: 10, step: 0.5, value: (pr.ghostOp || 0.035) * 100, oninput: (e) => { pr.ghostOp = Number(e.target.value) / 100; gOpLab.textContent = Number(e.target.value).toFixed(1) + '%'; } });
+    const gOpLab = h('b', {}, ((pr.ghostOp || 0.014) * 100).toFixed(1) + '%');
+    const gOp = h('input', { type: 'range', min: 0.5, max: 6, step: 0.5, value: (pr.ghostOp || 0.014) * 100, oninput: (e) => { pr.ghostOp = Number(e.target.value) / 100; gOpLab.textContent = Number(e.target.value).toFixed(1) + '%'; } });
     const rvMsg = h('p', { class: 'meta' }, '選一張外流的截圖，工具會把極淡的追蹤文字放大顯影，可看出是誰、何時登入時截的。');
     const rvCv = h('canvas', { style: 'max-width:100%;border:1px solid var(--line);margin-top:8px;display:none' });
     let rvImg = null;
-    const rvGainLab = h('b', {}, '25');
-    const rvGain = h('input', { type: 'range', min: 8, max: 60, step: 1, value: 25, oninput: (e) => { rvGainLab.textContent = e.target.value; if (rvImg) reveal(rvImg, Number(e.target.value), rvCv); } });
+    const rvGainLab = h('b', {}, '60');
+    const rvGain = h('input', { type: 'range', min: 8, max: 120, step: 1, value: 60, oninput: (e) => { rvGainLab.textContent = e.target.value; if (rvImg) reveal(rvImg, Number(e.target.value), rvCv); } });
     const rvFile = h('input', { type: 'file', accept: 'image/*', onchange: (e) => {
       const f = e.target.files && e.target.files[0]; if (!f) return;
       const im = new Image(); im.onload = () => { rvImg = im; rvCv.style.display = 'block'; reveal(im, Number(rvGain.value), rvCv); rvMsg.textContent = '已顯影：在畫面空白處尋找斜向的小字（使用者·帳號·日期時間）。看不清楚可調整放大倍率。'; };
@@ -238,7 +238,7 @@
         h('label', { class: 'inl' }, pBox, ' 防截圖保護：禁止選取／複製／列印、切換程式時畫面遮蔽'),
         h('hr'),
         h('label', { class: 'inl' }, gBox, ' 隱形追蹤浮水印（肉眼幾乎看不到，整頁鋪滿，截圖／長截圖／分享圖片皆保留，輸出的圖片與 PDF 也會帶）'),
-        h('label', {}, '隱形程度（越低越看不見，但顯影越難；建議 2.5～4.5%） ', gOpLab, gOp),
+        h('label', {}, '隱形程度（越低越看不見，但顯影越難；建議 1～2%） ', gOpLab, gOp),
         h('hr'),
         h('b', {}, '截圖顯影（追查外流來源）'),
         rvMsg, rvFile, h('label', {}, '放大倍率 ', rvGainLab, rvGain), rvCv,
