@@ -150,7 +150,7 @@
   const canEditCal = () => { const p = state.profile; return !!p && (p.role === 'admin' || p.role === 'manager' || (p.role === 'accountant' && !!p.can_high)); }; // 行事曆：一般帳務不可修改
   const both = () => CONFIG.STORES.every((x) => state.stores.includes(x));
   const canOpen = (k) => (k === 'allcal' ? (state.profile.role === 'admin' || (state.profile.role === 'manager' && both())) : true) && !(state.profile.role === 'accountant' && !(ACCT_PAGES.includes(k) || (k === 'analysis' && (state.profile.can_analysis || state.profile.can_high)) || (k === 'petty' && (state.profile.can_petty || state.profile.can_high)) || (k === 'schedule' && state.profile.can_high)));
-  const VER = 78;
+  const VER = 79;
   /* 資料更新時間：最新一筆日報的日期與寫入時間 */
   function updateBadge() {
     const el = h('div', { class: 'upd' }, '資料更新時間：讀取中…');
@@ -237,9 +237,53 @@
     const { data, error } = await sb.rpc('admin_list_users');
     if (error) { list.replaceChildren(h('div', { class: 'msg err' }, '讀取失敗：' + error.message)); return; }
     const heads = ['帳號', '角色', ...CONFIG.STORES, '啟用', '可修改', '可看分析', '可用零用金', '高權限帳務', '資料起始日', '', ''];
-    list.replaceChildren(h('div', { class: 'tw utbl' }, h('table', {},
+    list.replaceChildren(permTree(data), h('div', { class: 'tw utbl' }, h('table', {},
       h('thead', {}, h('tr', {}, heads.map((t, i) => h('th', { class: i === 0 ? 'l' : '' }, t)))),
       h('tbody', {}, data.map(userRow)))));
+  }
+
+
+  /* 權限總覽（唯讀樹狀圖）：角色 → 帳號 → 店別與可用功能 */
+  function permTree(data) {
+    const ALL = CONFIG.STORES;
+    const pagesOf = (u) => {
+      const both = ALL.every((x) => (u.stores || []).includes(x));
+      if (u.role === 'admin') return ['首頁', '日帳明細', '月結表', '年終核對', '零用金', '分析', '排班表', '行事曆', '兩店調配', '帳號管理', '浮水印', '操作紀錄'];
+      if (u.role === 'manager') return ['首頁', '日帳明細', '月結表', '年終核對', '零用金', '分析', '排班表', '行事曆'].concat(both ? ['兩店調配'] : []);
+      if (u.role === 'accountant') return ['首頁', '日帳明細', '月結表', '年終核對', '行事曆'].concat(u.can_analysis || u.can_high ? ['分析'] : [], u.can_petty || u.can_high ? ['零用金'] : [], u.can_high ? ['排班表'] : []);
+      return [];
+    };
+    const extras = (u) => {
+      const r = [];
+      if (u.role === 'accountant') {
+        r.push(u.can_edit || u.can_high ? '可新增／修改日帳記事' : '僅瀏覽');
+        if (u.can_high) r.push('高權限帳務（行事曆與排班可修改）');
+      }
+      if (u.role === 'manager') r.push('可修改（限授權店別）');
+      if (u.data_from) r.push('資料起始日 ' + u.data_from);
+      return r;
+    };
+    const leaf = (u) => {
+      const stores = u.role === 'admin' ? ALL : (u.stores || []);
+      return h('li', {}, h('details', {},
+        h('summary', {}, h('b', {}, u.display_name || u.email), ' ', ...stores.map((x) => h('span', { class: 'chip' }, x)), u.is_active ? null : h('span', { class: 'chip off' }, '已停用')),
+        h('div', { class: 'pdet' },
+          h('div', {}, h('span', { class: 'k' }, '可用頁面：'), pagesOf(u).join('、') || '無（待開通）'),
+          extras(u).length ? h('div', {}, h('span', { class: 'k' }, '其他：'), extras(u).join('；')) : null,
+          u.role === 'admin' ? h('div', {}, h('span', { class: 'k' }, '另外：'), '可看薪資試算、全部店別、可切換檢視身分') : null)));
+    };
+    const act = data.filter((u) => u.is_active), off = data.filter((u) => !u.is_active);
+    const grp = (title, users, open) => (users.length ? h('li', {}, h('details', { open }, h('summary', {}, h('b', {}, title), ` （${users.length}）`), h('ul', {}, users.map(leaf)))) : null);
+    const acc = act.filter((u) => u.role === 'accountant');
+    return h('details', { class: 'ptree', open: true }, h('summary', {}, '權限總覽（樹狀圖，唯讀）'),
+      h('p', { class: 'meta' }, '點開帳號可看可用頁面；要修改請用下方表格。顯示依目前的實際設定計算，不含「檢視身分」預覽。'),
+      h('ul', { class: 'root' },
+        grp('超級管理員', act.filter((u) => u.role === 'admin'), true),
+        grp('店長', act.filter((u) => u.role === 'manager'), true),
+        acc.length ? h('li', {}, h('details', { open: true }, h('summary', {}, h('b', {}, '帳務'), ` （${acc.length}）`), h('ul', {},
+          grp('高權限', acc.filter((u) => u.can_high), true), grp('一般', acc.filter((u) => !u.can_high), true)))) : null,
+        grp('待開通', act.filter((u) => u.role === 'pending'), true),
+        grp('已停用', off, false)));
   }
 
   function userRow(u) {
