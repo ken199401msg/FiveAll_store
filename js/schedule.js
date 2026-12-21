@@ -359,16 +359,16 @@
       const s = h('select', {
         class: 'noexp cs', onchange: () => { early[c] = s.value; eo.textContent = s.value ? nameOf(s.value) : '無早班'; eo.style.fontSize = szOf(s.value); saveEarly(); }
       }, h('option', { value: '' }, '無早班'), roster.map((a) => h('option', { value: a, selected: early[c] === a }, nameOf(a))));
-      return h('td', { class: c === 0 || c === 6 ? 'we' : '' }, eo, canE ? s : null);
+      return h('td', { class: ('nm ' + (c === 0 || c === 6 ? 'we' : '')).trim() }, eo, canE ? s : null);
     });
     const labelEo = h('span', { class: 'eo early-t' }, settings.early_label);
     const labelIn = h('input', { type: 'text', class: 'noexp', value: settings.early_label, maxlength: 40, onchange: () => { labelEo.textContent = labelIn.value; saveEarly({ early_label: labelIn.value }); } });
-    const earlyBlock = h('div', { style: 'margin-top:12px' },
-      h('div', { class: 'early-t' }, labelEo, canE ? labelIn : null),
-      h('div', { class: 'tw' }, h('table', { class: 'calt' }, h('thead', {}, h('tr', {}, L.WEEK.map((t, c) => h('th', { class: c === 0 || c === 6 ? 'we' : '' }, '週' + t)))), h('tbody', {}, h('tr', {}, earlyCells)))));
+    rows.push(
+      h('tr', { class: 'earlylab' }, h('td', { colspan: 8, class: 'early-t' }, labelEo, canE ? labelIn : null)),
+      h('tr', {}, h('th', { class: 'rl' }, '早班'), earlyCells));
 
     const sheet = h('div', { class: 'sheet cal' }, h('h3', {}, title),
-      h('div', { class: 'tw' }, h('table', { class: 'calt' }, h('thead', {}, head), h('tbody', {}, rows))), earlyBlock);
+      h('div', { class: 'tw' }, h('table', { class: 'calt' }, h('thead', {}, head), h('tbody', {}, rows))));
 
     /* 客製化：勾選師傅後設定名字大小（存在該店設定，行事曆與輸出都套用） */
     function sizePanel() {
