@@ -16,7 +16,7 @@
     const my = ++seq;
     // 排班表預設本月；行事曆預設顯示下個月（M+1）。各自記住選擇
     sel = sels[kind];
-    if (!sel || (sel.store && !L.myStores().includes(sel.store))) {
+    if (!sel || (sel.store && !L.myStores().includes(sel.store) && !(sel.store === '__pair' && APP.canPair()))) {
       sel = L.initialSel();
       if (kind === 'calendar') { const n = sel.m === 12 ? { y: sel.y + 1, m: 1 } : { y: sel.y, m: sel.m + 1 }; sel.y = n.y; sel.m = n.m; }
       sels[kind] = sel;
@@ -27,8 +27,9 @@
       return;
     }
     const body = h('div', {}, h('p', { class: 'meta' }, '載入中…'));
-    mount(...shell(kind, h('h2', {}, title), L.picker(sel, () => page(kind)), body));
+    mount(...shell(kind, h('h2', {}, title), L.picker(sel, () => page(kind), kind === 'calendar' && APP.canPair() ? [['__pair', '兩店並排']] : null), body));
     try {
+      if (kind === 'calendar' && sel.store === '__pair') { const nodes = await APP.calPair(sel.y, sel.m); if (my === seq) body.replaceChildren(...nodes); return; }
       const data = await load();
       if (my !== seq) return;
       const reload = () => page(kind);

@@ -104,10 +104,10 @@
   }
 
   /* 店別＋月份選擇列。onChange(store,y,m) */
-  function picker(sel, onChange) {
+  function picker(sel, onChange, extra) {
     const stores = myStores();
     const storeSel = h('select', { onchange: () => { sel.store = storeSel.value; onChange(); } },
-      stores.map((s) => h('option', { value: s, selected: s === sel.store }, s)));
+      stores.map((s) => h('option', { value: s, selected: s === sel.store }, s)), (extra || []).map(([v, t]) => h('option', { value: v, selected: v === sel.store }, t)));
     const label = h('span', { class: 'mo' }, `${sel.y} 年 ${sel.m} 月`);
     const go = (d) => { const n = shiftMonth(sel.y, sel.m, d); sel.y = n.y; sel.m = n.m; onChange(); };
     return h('div', { class: 'bar' },
