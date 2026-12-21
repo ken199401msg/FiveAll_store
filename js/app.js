@@ -148,8 +148,9 @@
   const ACCT_PAGES = ['home', 'daily', 'monthly', 'yearend', 'calendar', 'password'];
   const canEdit = () => { const p = state.profile; return !!p && (p.role === 'admin' || p.role === 'manager' || (p.role === 'accountant' && (!!p.can_edit || !!p.can_high))); };
   const canEditCal = () => { const p = state.profile; return !!p && (p.role === 'admin' || p.role === 'manager' || (p.role === 'accountant' && !!p.can_high)); }; // 行事曆：一般帳務不可修改
-  const canOpen = (k) => !(state.profile.role === 'accountant' && !(ACCT_PAGES.includes(k) || (k === 'analysis' && (state.profile.can_analysis || state.profile.can_high)) || (k === 'petty' && (state.profile.can_petty || state.profile.can_high)) || (k === 'schedule' && state.profile.can_high)));
-  const VER = 77;
+  const both = () => CONFIG.STORES.every((x) => state.stores.includes(x));
+  const canOpen = (k) => (k === 'allcal' ? (state.profile.role === 'admin' || (state.profile.role === 'manager' && both())) : true) && !(state.profile.role === 'accountant' && !(ACCT_PAGES.includes(k) || (k === 'analysis' && (state.profile.can_analysis || state.profile.can_high)) || (k === 'petty' && (state.profile.can_petty || state.profile.can_high)) || (k === 'schedule' && state.profile.can_high)));
+  const VER = 78;
   /* 資料更新時間：最新一筆日報的日期與寫入時間 */
   function updateBadge() {
     const el = h('div', { class: 'upd' }, '資料更新時間：讀取中…');
@@ -169,7 +170,7 @@
   applyFs();
   function shell(active, ...content) {
     const p = state.profile;
-    const items = [['home', '首頁'], ['daily', '日帳明細'], ['monthly', '月結表'], ['yearend', '年終核對'], ['petty', '零用金'], ['analysis', '分析'], ['schedule', '排班表'], ['calendar', '行事曆']].filter(([k]) => canOpen(k));
+    const items = [['home', '首頁'], ['daily', '日帳明細'], ['monthly', '月結表'], ['yearend', '年終核對'], ['petty', '零用金'], ['analysis', '分析'], ['schedule', '排班表'], ['calendar', '行事曆'], ['allcal', '兩店調配']].filter(([k]) => canOpen(k));
     if (p.role === 'admin') items.push(['users', '帳號管理'], ['wmset', '浮水印'], ['logs', '操作紀錄']);
     return [
       h('div', { class: 'topbar' },
@@ -217,7 +218,8 @@
       ['petty', '零用金', '收據照片、新增與瀏覽零用金'],
       ['analysis', '分析', '店舖與個人績效分析'],
       ['schedule', '排班表', '每月排班、固定週休與一鍵帶入休假'],
-      ['calendar', '行事曆', '週曆與休假、早班師傅，可輸出 PDF']
+      ['calendar', '行事曆', '週曆與休假、早班師傅，可輸出 PDF'],
+      ['allcal', '兩店調配', '兩家店每天的人數、休假與支援放在同一張表']
     ];
     mount(...shell('home',
       h('h2', {}, '歡迎，' + p.display_name),
