@@ -365,6 +365,7 @@
     const labelIn = h('input', { type: 'text', class: 'noexp', value: settings.early_label, maxlength: 40, onchange: () => { labelEo.textContent = labelIn.value; saveEarly({ early_label: labelIn.value }); } });
     rows.push(
       h('tr', { class: 'earlylab' }, h('td', { colspan: 8, class: 'early-t' }, labelEo, canE ? labelIn : null)),
+      h('tr', {}, h('th', { class: 'rl' }, ''), L.WEEK.map((t, c) => h('th', { class: c === 0 || c === 6 ? 'we' : '' }, '週' + t))),
       h('tr', {}, h('th', { class: 'rl' }, '早班'), earlyCells));
 
     const sheet = h('div', { class: 'sheet cal' }, h('h3', {}, title),
