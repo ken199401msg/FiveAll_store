@@ -236,7 +236,7 @@
       wraps.forEach((w, i) => { w.style.overflow = saved[i]; });
     }
   }
-  async function toPdf(el, name) {
+  async function buildPdf(el) {
     const c = await capture(el);
     await loadLib('jspdf', () => window.jspdf);
     const { jsPDF } = window.jspdf;
@@ -249,8 +249,7 @@
       const W = pdf.internal.pageSize.getWidth();
       const w = c.width * s, hh = c.height * s;
       pdf.addImage(c.toDataURL('image/jpeg', 0.95), 'JPEG', (W - w) / 2, M, w, hh);
-      pdf.save(name + '.pdf');
-      return;
+      return pdf;
     }
     // 內容太長：依寬度縮放並分頁
     const pdf = new jsPDF({ orientation: c.width >= c.height ? 'l' : 'p', unit: 'pt', format: 'a4' });
@@ -264,8 +263,9 @@
       if (page > 0) pdf.addPage();
       pdf.addImage(part.toDataURL('image/jpeg', 0.92), 'JPEG', M, M, c.width * k, part.height * k);
     }
-    pdf.save(name + '.pdf');
+    return pdf;
   }
+  async function toPdf(el, name) { (await buildPdf(el)).save(name + '.pdf'); }
   async function toImage(el, name) {
     const c = await capture(el);
     const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
@@ -290,5 +290,5 @@
       h('button', { onclick: run('share_image', toImage) }, '分享圖片'), msg);
   }
 
-  window.LIB = { STATUS, WEEK, pad, num, pct, div, todayTW, monthRange, myStores, loadMonth, picker, initialSel, exportBar, orderPanel, therapists, loadSchedule, loadSupport, defaultRoster };
+  window.LIB = { STATUS, WEEK, pad, num, pct, div, todayTW, monthRange, myStores, loadMonth, picker, initialSel, exportBar, buildPdf, orderPanel, therapists, loadSchedule, loadSupport, defaultRoster };
 })();

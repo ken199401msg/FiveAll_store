@@ -389,8 +389,42 @@
         h('p', { class: 'meta' }, '勾選師傅，選大小後按套用。只改行事曆上的名字大小（含早班、支援），每家店各自儲存。'),
         h('div', {}, cbs), h('div', { class: 'row' }, pick, apply, all), msgS);
     }
+
+    /* 寄信：先產生 PDF，再按「分享到郵件」（iOS／Android 會帶附件；電腦則下載後開啟信件草稿） */
+    function mailPanel() {
+      const msgM = h('div'), act = h('div', { class: 'row' });
+      const to = h('input', { type: 'email', value: settings.mail_to || '', placeholder: '收件人信箱', style: 'max-width:320px' });
+      const saveTo = h('button', { class: 'small', onclick: async () => {
+        try { await saveSettings({ ...settings, mail_to: to.value.trim() }); settings.mail_to = to.value.trim(); showMsg(msgM, '已儲存收件人', 'ok'); } catch (e) { showMsg(msgM, '儲存失敗：' + e.message, 'err'); }
+      } }, '儲存收件人');
+      const subject = `${sel.store} ${sel.y}年${sel.m}月 行事曆`;
+      const body = `您好，附件為「${subject}」，請查收。`;
+      const prep = h('button', { onclick: async () => {
+        prep.disabled = true; showMsg(msgM, '產生 PDF 中…', 'info');
+        try {
+          const pdf = await L.buildPdf(sheet);
+          const file = new File([pdf.output('blob')], subject + '.pdf', { type: 'application/pdf' });
+          const addr = to.value.trim();
+          try { if (addr && navigator.clipboard) await navigator.clipboard.writeText(addr); } catch (e) { /* ignore */ }
+          const canShare = navigator.canShare && navigator.canShare({ files: [file] });
+          const send = h('button', { class: 'primary', onclick: async () => {
+            APP.logAction('mail_calendar', { store: sel.store, month: `${sel.y}-${L.pad(sel.m)}`, to: addr });
+            if (canShare) { try { await navigator.share({ files: [file], title: subject, text: body + (addr ? `\n收件人：${addr}` : '') }); } catch (e) { if (e.name !== 'AbortError') showMsg(msgM, '分享失敗：' + e.message, 'err'); } return; }
+            const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+            location.href = `mailto:${encodeURIComponent(addr)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body + '\n（請把剛下載的 PDF 加為附件）')}`;
+          } }, canShare ? '分享到郵件（選「郵件」App）' : '下載 PDF 並開啟信件草稿');
+          act.replaceChildren(send);
+          showMsg(msgM, (canShare ? 'PDF 已備妥，按下方按鈕後選「郵件」，附件會自動帶入' : '電腦版：PDF 會下載，信件草稿開啟後請把 PDF 拖進去當附件') + (addr ? `；收件人 ${addr}${canShare ? '（已複製，貼到收件人欄）' : ''}` : '；尚未設定收件人'), 'ok');
+        } catch (e) { showMsg(msgM, '產生失敗：' + e.message, 'err'); }
+        prep.disabled = false;
+      } }, '準備郵件（產生 PDF）');
+      return h('details', {}, h('summary', {}, '寄行事曆（Email）'),
+        h('div', { class: 'row' }, to, saveTo), h('div', { class: 'row' }, prep), act, msgM,
+        h('p', { class: 'meta' }, '瀏覽器無法自動帶入附件與收件人到郵件 App：手機／平板會用分享表單帶附件，收件人已複製可貼上；電腦會下載 PDF 並開啟信件草稿。'));
+    }
     const exp = L.exportBar(() => sheet, () => title, () => ({ page: 'calendar', store: sel.store, month: `${sel.y}-${L.pad(sel.m)}` }));
-    return [h('p', { class: 'meta' }, APP.canEditCal() ? '行事曆內容來自「排班表」；早班師傅選擇後會自動儲存。' : '行事曆內容來自「排班表」（唯讀）。'), canE ? subscribePanel() : null, canE ? sizePanel() : null, exp, sheet, msg].filter(Boolean);
+    return [h('p', { class: 'meta' }, APP.canEditCal() ? '行事曆內容來自「排班表」；早班師傅選擇後會自動儲存。' : '行事曆內容來自「排班表」（唯讀）。'), canE ? subscribePanel() : null, canE ? sizePanel() : null, canE ? mailPanel() : null, exp, sheet, msg].filter(Boolean);
   }
   /* 唯讀的單店行事曆（給「兩店行事曆」並排顯示用） */
   APP.calSheet = async (store, y, m) => {
