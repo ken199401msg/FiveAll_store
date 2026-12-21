@@ -339,7 +339,7 @@
       const days = [0, 1, 2, 3, 4, 5, 6].map((c) => { const d = w * 7 + c - first + 1; return d >= 1 && d <= last ? d : null; });
       const tdc = (c) => (c === 0 || c === 6 ? 'we' : '');
       rows.push(
-        h('tr', { class: 'wkstart' }, h('th', { class: 'rl' }, '標籤'), days.map((d, c) => h('td', { class: ('dl ' + tdc(c)).trim() }, d ? `${sel.m}/${d}` : ''))),
+        h('tr', { class: 'wkstart' }, h('th', { class: 'rl' }, '日期'), days.map((d, c) => h('td', { class: ('dl ' + tdc(c)).trim() }, d ? `${sel.m}/${d}` : ''))),
         h('tr', {}, h('th', { class: 'rl' }, '休假'), days.map((d, c) => h('td', { class: ('nm ' + tdc(c)).trim() }, d ? ((byDate.get(dstr(d)) || { leave: [] }).leave.map((a) => h('div', {}, nmEl(a)))) : ''))),
         h('tr', {}, h('th', { class: 'rl' }, '上班'), days.map((d, c) => h('td', { class: ('nm wk ' + tdc(c)).trim() }, d ? [((byDate.get(dstr(d)) || { work: [] }).work.map((a) => h('div', {}, nmEl(a)))), supOf(dstr(d)).map((q) => h('div', {}, nmEl(q.a), h('span', { class: 'supsm' }, ' ' + q.t))), HOL.is(dstr(d)) ? h('div', { class: 'holt' }, HOL.name(dstr(d))) : null] : '')))
       );
