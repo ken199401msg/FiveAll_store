@@ -330,8 +330,6 @@
       [...new Set(sup.inn.map((x) => x.alias))].forEach((a) => { if (sup.inAt(date, a)) r.push({ n: nameOf(a), t: '支援' }); });
       return r;
     };
-    let hasSup = false;
-    for (let d = 1; d <= last; d++) if (supOf(dstr(d)).length) { hasSup = true; break; }
     const first = new Date(sel.y, sel.m - 1, 1).getDay();
     const weeks = Math.ceil((first + last) / 7);
     const rows = [];
@@ -341,8 +339,7 @@
       rows.push(
         h('tr', { class: 'wkstart' }, h('th', { class: 'rl' }, '標籤'), days.map((d, c) => h('td', { class: ('dl ' + tdc(c)).trim() }, d ? `${sel.m}/${d}` : ''))),
         h('tr', {}, h('th', { class: 'rl' }, '休假'), days.map((d, c) => h('td', { class: ('nm ' + tdc(c)).trim() }, d ? ((byDate.get(dstr(d)) || { leave: [] }).leave.map((a) => h('div', {}, nameOf(a)))) : ''))),
-        h('tr', {}, h('th', { class: 'rl' }, '上班'), days.map((d, c) => h('td', { class: ('nm wk ' + tdc(c)).trim() }, d ? [((byDate.get(dstr(d)) || { work: [] }).work.map((a) => h('div', {}, nameOf(a)))), HOL.is(dstr(d)) ? h('div', { class: 'holt' }, HOL.name(dstr(d))) : null] : ''))),
-        hasSup ? h('tr', {}, h('th', { class: 'rl' }, '支援'), days.map((d, c) => h('td', { class: ('nm ' + tdc(c)).trim() }, d ? supOf(dstr(d)).map((q) => h('div', {}, q.n, h('span', { class: 'supsm' }, ' ' + q.t))) : ''))) : null
+        h('tr', {}, h('th', { class: 'rl' }, '上班'), days.map((d, c) => h('td', { class: ('nm wk ' + tdc(c)).trim() }, d ? [((byDate.get(dstr(d)) || { work: [] }).work.map((a) => h('div', {}, nameOf(a)))), supOf(dstr(d)).map((q) => h('div', {}, q.n, h('span', { class: 'supsm' }, ' ' + q.t))), HOL.is(dstr(d)) ? h('div', { class: 'holt' }, HOL.name(dstr(d))) : null] : '')))
       );
     }
     const head = h('tr', {}, h('th', { class: 'rl' }, ''), L.WEEK.map((t, c) => h('th', { class: c === 0 || c === 6 ? 'we' : '' }, '週' + t)));

@@ -151,7 +151,7 @@
   const both = () => CONFIG.STORES.every((x) => state.stores.includes(x));
   const canPair = () => !!state.profile && (state.profile.role === 'admin' || (state.profile.role === 'manager' && both())); // 行事曆可切換兩店並排
   const canOpen = (k) => !(state.profile.role === 'accountant' && !(ACCT_PAGES.includes(k) || (k === 'analysis' && (state.profile.can_analysis || state.profile.can_high)) || (k === 'petty' && (state.profile.can_petty || state.profile.can_high)) || (k === 'schedule' && state.profile.can_high)));
-  const VER = 84;
+  const VER = 85;
   /* 資料更新時間：最新一筆日報的日期與寫入時間 */
   function updateBadge() {
     const el = h('div', { class: 'upd' }, '資料更新時間：讀取中…');
