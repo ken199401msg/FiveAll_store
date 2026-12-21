@@ -314,3 +314,9 @@ details.recon>summary{font-weight:700;color:#12507a;font-size:17px}
 .ptree .chip.off{background:#fde2e0;color:#a5271d}
 .ptree .pdet{margin:4px 0 8px 18px;padding:8px 10px;background:#f6f8fb;border-radius:8px;font-size:14px;line-height:1.7}
 .ptree .pdet .k{color:var(--sub);font-weight:600}
+
+/* 兩店行事曆並排 */
+.pairgrid{display:grid;grid-template-columns:1fr;gap:18px}
+@media (min-width:1000px){.pairgrid{grid-template-columns:1fr 1fr}.main:has(.pair){max-width:none}}
+.exporting .pairgrid{grid-template-columns:repeat(2,max-content)}
+.pair>.pairgrid>.sheet{margin:0;box-shadow:none}
