@@ -326,8 +326,8 @@
     const sup = supportTools(data);
     const supOf = (date) => {
       const r = [], seen = new Set();
-      sup.out.forEach((x) => { if (seen.has(x.alias)) return; const m = sup.outAt(date, x.alias); const y = m.once || m.weekly; if (y) { seen.add(x.alias); r.push(y.kind === 'once' ? `${nameOf(x.alias)} →${y.to_store} ${tmOf(y)}`.trim() : `${nameOf(x.alias)} 調${y.to_store}`); } });
-      [...new Set(sup.inn.map((x) => x.alias))].forEach((a) => { if (sup.inAt(date, a)) r.push(`${nameOf(a)}（支援）`); });
+      sup.out.forEach((x) => { if (seen.has(x.alias)) return; const m = sup.outAt(date, x.alias); const y = m.once || m.weekly; if (y) { seen.add(x.alias); r.push({ n: nameOf(x.alias), t: y.kind === 'once' ? `→${y.to_store} ${tmOf(y)}`.trim() : `調${y.to_store}` }); } });
+      [...new Set(sup.inn.map((x) => x.alias))].forEach((a) => { if (sup.inAt(date, a)) r.push({ n: nameOf(a), t: '支援' }); });
       return r;
     };
     let hasSup = false;
@@ -342,7 +342,7 @@
         h('tr', { class: 'wkstart' }, h('th', { class: 'rl' }, '標籤'), days.map((d, c) => h('td', { class: ('dl ' + tdc(c)).trim() }, d ? `${sel.m}/${d}` : ''))),
         h('tr', {}, h('th', { class: 'rl' }, '休假'), days.map((d, c) => h('td', { class: ('nm ' + tdc(c)).trim() }, d ? ((byDate.get(dstr(d)) || { leave: [] }).leave.map((a) => h('div', {}, nameOf(a)))) : ''))),
         h('tr', {}, h('th', { class: 'rl' }, '上班'), days.map((d, c) => h('td', { class: ('nm wk ' + tdc(c)).trim() }, d ? [((byDate.get(dstr(d)) || { work: [] }).work.map((a) => h('div', {}, nameOf(a)))), HOL.is(dstr(d)) ? h('div', { class: 'holt' }, HOL.name(dstr(d))) : null] : ''))),
-        hasSup ? h('tr', {}, h('th', { class: 'rl' }, '支援'), days.map((d, c) => h('td', { class: ('nm sm ' + tdc(c)).trim() }, d ? supOf(dstr(d)).map((t) => h('div', {}, t)) : ''))) : null
+        hasSup ? h('tr', {}, h('th', { class: 'rl' }, '支援'), days.map((d, c) => h('td', { class: ('nm ' + tdc(c)).trim() }, d ? supOf(dstr(d)).map((q) => h('div', {}, q.n, h('span', { class: 'supsm' }, ' ' + q.t))) : ''))) : null
       );
     }
     const head = h('tr', {}, h('th', { class: 'rl' }, ''), L.WEEK.map((t, c) => h('th', { class: c === 0 || c === 6 ? 'we' : '' }, '週' + t)));

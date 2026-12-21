@@ -323,3 +323,5 @@ details.recon>summary{font-weight:700;color:#12507a;font-size:17px}
 .ptree .pedit{margin-top:8px;padding-top:8px;border-top:1px dashed #cfd6df}
 .ptree .pedit>div{margin:6px 0;display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .ptree .pedit select,.ptree .pedit input[type=date]{width:auto;padding:6px}
+
+.supsm{font-size:.62em;font-weight:600;color:#1f3f8f;white-space:nowrap}
