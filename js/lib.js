@@ -277,6 +277,16 @@
     a.href = URL.createObjectURL(blob); a.download = name + '.png'; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   }
+  async function sharePdf(el, name) {
+    const pdf = await buildPdf(el);
+    const file = new File([pdf.output('blob')], name + '.pdf', { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file); a.download = name + '.pdf'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
   /* 輸出按鈕列：getEl 回傳要輸出的區塊 */
   function exportBar(getEl, name, meta) {
     const msg = h('span', { class: 'meta' });
@@ -287,7 +297,8 @@
     };
     return h('div', { class: 'act' },
       h('button', { onclick: run('export_pdf', toPdf) }, '輸出 PDF'),
-      h('button', { onclick: run('share_image', toImage) }, '分享圖片'), msg);
+      h('button', { onclick: run('share_image', toImage) }, '分享圖片'),
+      h('button', { onclick: run('share_pdf', sharePdf) }, '分享 PDF'), msg);
   }
 
   window.LIB = { STATUS, WEEK, pad, num, pct, div, todayTW, monthRange, myStores, loadMonth, picker, initialSel, exportBar, buildPdf, orderPanel, therapists, loadSchedule, loadSupport, defaultRoster };
