@@ -1,0 +1,1 @@
+-- admin_create_user(email,password,name,role,stores)／admin_delete_user(uuid)：僅超級管理員；刪除不能刪自己與超級管理員；函式全文見資料庫

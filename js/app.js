@@ -150,7 +150,7 @@
   const canEditCal = () => { const p = state.profile; return !!p && (p.role === 'admin' || p.role === 'manager' || (p.role === 'accountant' && !!p.can_high)); }; // 行事曆：一般帳務不可修改
   const both = () => CONFIG.STORES.every((x) => state.stores.includes(x));
   const canOpen = (k) => (k === 'allcal' ? (state.profile.role === 'admin' || (state.profile.role === 'manager' && both())) : true) && !(state.profile.role === 'accountant' && !(ACCT_PAGES.includes(k) || (k === 'analysis' && (state.profile.can_analysis || state.profile.can_high)) || (k === 'petty' && (state.profile.can_petty || state.profile.can_high)) || (k === 'schedule' && state.profile.can_high)));
-  const VER = 79;
+  const VER = 80;
   /* 資料更新時間：最新一筆日報的日期與寫入時間 */
   function updateBadge() {
     const el = h('div', { class: 'upd' }, '資料更新時間：讀取中…');
@@ -237,11 +237,40 @@
     const { data, error } = await sb.rpc('admin_list_users');
     if (error) { list.replaceChildren(h('div', { class: 'msg err' }, '讀取失敗：' + error.message)); return; }
     const heads = ['帳號', '角色', ...CONFIG.STORES, '啟用', '可修改', '可看分析', '可用零用金', '高權限帳務', '資料起始日', '', ''];
-    list.replaceChildren(permTree(data), h('div', { class: 'tw utbl' }, h('table', {},
+    list.replaceChildren(createPanel(), permTree(data), h('div', { class: 'tw utbl' }, h('table', {},
       h('thead', {}, h('tr', {}, heads.map((t, i) => h('th', { class: i === 0 ? 'l' : '' }, t)))),
       h('tbody', {}, data.map(userRow)))));
   }
 
+
+
+  /* 新增帳號（管理員直接建立，不用對方自己註冊） */
+  function createPanel() {
+    const msg = h('div');
+    const email = h('input', { type: 'email', placeholder: '電子郵件（登入帳號）', autocomplete: 'off' });
+    const name = h('input', { type: 'text', placeholder: '顯示名稱', maxlength: 20 });
+    const pw = h('input', { type: 'text', placeholder: '暫時密碼（至少 8 碼）', autocomplete: 'off' });
+    const role = h('select', {}, h('option', { value: 'accountant' }, '帳務人員'), h('option', { value: 'manager' }, '店長'), h('option', { value: 'pending' }, '待開通'));
+    const cbs = CONFIG.STORES.map((x) => h('label', { class: 'inl', style: 'margin-right:10px' }, h('input', { type: 'checkbox', value: x }), x));
+    const go = h('button', {
+      class: 'primary', onclick: async () => {
+        const stores = cbs.map((l) => l.firstChild).filter((c) => c.checked).map((c) => c.value);
+        if (!email.value.trim() || pw.value.length < 8) { showMsg(msg, '請填電子郵件，密碼至少 8 碼', 'err'); return; }
+        if (role.value !== 'pending' && !stores.length) { showMsg(msg, '請至少勾一家店', 'err'); return; }
+        go.disabled = true;
+        const { error } = await sb.rpc('admin_create_user', { p_email: email.value, p_password: pw.value, p_name: name.value, p_role: role.value, p_stores: stores });
+        go.disabled = false;
+        if (error) { showMsg(msg, '新增失敗：' + error.message, 'err'); return; }
+        alert('已建立帳號。請把電子郵件與暫時密碼告知對方，並請對方登入後到「改密碼」自行更換。');
+        renderUsers();
+      }
+    }, '建立帳號');
+    return h('details', {}, h('summary', {}, '新增帳號'),
+      h('div', { class: 'card', style: 'max-width:520px' }, h('label', {}, '電子郵件', email), h('label', {}, '顯示名稱', name), h('label', {}, '暫時密碼', pw),
+        h('label', {}, '角色', role), h('div', {}, '授權店別：', ...cbs),
+        h('p', { class: 'meta' }, '建立後可在下方表格再調整可修改、可看分析、高權限等授權。離職的人建議用「取消啟用」，要永久移除才按該列的「刪除」。'),
+        go, msg));
+  }
 
   /* 權限總覽（唯讀樹狀圖）：角色 → 帳號 → 店別與可用功能 */
   function permTree(data) {
@@ -324,11 +353,19 @@
         msg.textContent = error ? '失敗：' + error.message : '密碼已更新，請告知對方（對方會被登出）';
       }
     }, '重設密碼');
+    const del = h('button', {
+      class: 'small', disabled: me || u.role === 'admin', title: '永久刪除帳號', onclick: async () => {
+        if (!window.confirm(`確定要永久刪除「${u.display_name}」(${u.email}) 嗎？\n\n刪除後無法復原，操作紀錄會保留。\n若只是離職，建議改用「取消啟用」＋儲存，之後仍可查到這個人的紀錄。`)) return;
+        const { error } = await sb.rpc('admin_delete_user', { p_user: u.id });
+        if (error) { msg.textContent = '刪除失敗：' + error.message; return; }
+        renderUsers();
+      }
+    }, '刪除');
     return h('tr', {},
       h('td', { class: 'l' }, h('b', {}, u.display_name), me ? ' (我)' : '', h('div', { class: 'em' }, u.email), h('div', { class: 'em' }, '最近登入：' + fmtTime(u.last_sign_in_at))),
       h('td', {}, roleSel), storeCb.map((c) => h('td', {}, c)),
       h('td', {}, active), h('td', {}, edit), h('td', {}, ana), h('td', {}, pet), h('td', {}, high), h('td', {}, from),
-      h('td', {}, save, h('div', {}, msg)), h('td', {}, reset));
+      h('td', {}, save, h('div', {}, msg)), h('td', {}, reset, ' ', del));
   }
 
   /* ---------- 修改自己的密碼（所有帳號） ---------- */
