@@ -323,11 +323,13 @@
     }
     byDate.forEach((o) => { o.leave.sort((a, b) => orderOf(a) - orderOf(b)); o.work.sort((a, b) => orderOf(a) - orderOf(b)); });
 
+    const sizes = settings.name_size || {};
+    const nmEl = (a) => (sizes[a] && sizes[a] !== 100 ? h('span', { style: `font-size:${sizes[a]}%` }, nameOf(a)) : nameOf(a));
     const sup = supportTools(data);
     const supOf = (date) => {
       const r = [], seen = new Set();
-      sup.out.forEach((x) => { if (seen.has(x.alias)) return; const m = sup.outAt(date, x.alias); const y = m.once || m.weekly; if (y) { seen.add(x.alias); r.push({ n: nameOf(x.alias), t: y.kind === 'once' ? `→${y.to_store} ${tmOf(y)}`.trim() : `調${y.to_store}` }); } });
-      [...new Set(sup.inn.map((x) => x.alias))].forEach((a) => { if (sup.inAt(date, a)) r.push({ n: nameOf(a), t: '支援' }); });
+      sup.out.forEach((x) => { if (seen.has(x.alias)) return; const m = sup.outAt(date, x.alias); const y = m.once || m.weekly; if (y) { seen.add(x.alias); r.push({ a: x.alias, t: y.kind === 'once' ? `→${y.to_store} ${tmOf(y)}`.trim() : `調${y.to_store}` }); } });
+      [...new Set(sup.inn.map((x) => x.alias))].forEach((a) => { if (sup.inAt(date, a)) r.push({ a, t: '支援' }); });
       return r;
     };
     const first = new Date(sel.y, sel.m - 1, 1).getDay();
@@ -338,8 +340,8 @@
       const tdc = (c) => (c === 0 || c === 6 ? 'we' : '');
       rows.push(
         h('tr', { class: 'wkstart' }, h('th', { class: 'rl' }, '標籤'), days.map((d, c) => h('td', { class: ('dl ' + tdc(c)).trim() }, d ? `${sel.m}/${d}` : ''))),
-        h('tr', {}, h('th', { class: 'rl' }, '休假'), days.map((d, c) => h('td', { class: ('nm ' + tdc(c)).trim() }, d ? ((byDate.get(dstr(d)) || { leave: [] }).leave.map((a) => h('div', {}, nameOf(a)))) : ''))),
-        h('tr', {}, h('th', { class: 'rl' }, '上班'), days.map((d, c) => h('td', { class: ('nm wk ' + tdc(c)).trim() }, d ? [((byDate.get(dstr(d)) || { work: [] }).work.map((a) => h('div', {}, nameOf(a)))), supOf(dstr(d)).map((q) => h('div', {}, q.n, h('span', { class: 'supsm' }, ' ' + q.t))), HOL.is(dstr(d)) ? h('div', { class: 'holt' }, HOL.name(dstr(d))) : null] : '')))
+        h('tr', {}, h('th', { class: 'rl' }, '休假'), days.map((d, c) => h('td', { class: ('nm ' + tdc(c)).trim() }, d ? ((byDate.get(dstr(d)) || { leave: [] }).leave.map((a) => h('div', {}, nmEl(a)))) : ''))),
+        h('tr', {}, h('th', { class: 'rl' }, '上班'), days.map((d, c) => h('td', { class: ('nm wk ' + tdc(c)).trim() }, d ? [((byDate.get(dstr(d)) || { work: [] }).work.map((a) => h('div', {}, nmEl(a)))), supOf(dstr(d)).map((q) => h('div', {}, nmEl(q.a), h('span', { class: 'supsm' }, ' ' + q.t))), HOL.is(dstr(d)) ? h('div', { class: 'holt' }, HOL.name(dstr(d))) : null] : '')))
       );
     }
     const head = h('tr', {}, h('th', { class: 'rl' }, ''), L.WEEK.map((t, c) => h('th', { class: c === 0 || c === 6 ? 'we' : '' }, '週' + t)));
@@ -352,8 +354,10 @@
     };
     const earlyCells = [0, 1, 2, 3, 4, 5, 6].map((c) => {
       const eo = h('span', { class: 'eo' }, early[c] ? nameOf(early[c]) : '無早班');
+      const szOf = (a) => (a && sizes[a] && sizes[a] !== 100 ? sizes[a] + '%' : '');
+      eo.style.fontSize = szOf(early[c]);
       const s = h('select', {
-        class: 'noexp cs', onchange: () => { early[c] = s.value; eo.textContent = s.value ? nameOf(s.value) : '無早班'; saveEarly(); }
+        class: 'noexp cs', onchange: () => { early[c] = s.value; eo.textContent = s.value ? nameOf(s.value) : '無早班'; eo.style.fontSize = szOf(s.value); saveEarly(); }
       }, h('option', { value: '' }, '無早班'), roster.map((a) => h('option', { value: a, selected: early[c] === a }, nameOf(a))));
       return h('td', { class: c === 0 || c === 6 ? 'we' : '' }, eo, canE ? s : null);
     });
@@ -365,8 +369,28 @@
 
     const sheet = h('div', { class: 'sheet cal' }, h('h3', {}, title),
       h('div', { class: 'tw' }, h('table', { class: 'calt' }, h('thead', {}, head), h('tbody', {}, rows))), earlyBlock);
+
+    /* 客製化：勾選師傅後設定名字大小（存在該店設定，行事曆與輸出都套用） */
+    function sizePanel() {
+      const msgS = h('div');
+      const SZ = [[70, '特小 70%'], [85, '小 85%'], [100, '標準 100%'], [120, '大 120%'], [140, '特大 140%'], [160, '超大 160%']];
+      const cbs = roster.map((a) => h('label', { class: 'inl', style: 'margin:4px 14px 4px 0' }, h('input', { type: 'checkbox', value: a }), nameOf(a), h('span', { class: 'meta' }, ` ${sizes[a] || 100}%`)));
+      const pick = h('select', { style: 'width:auto' }, SZ.map(([v, t]) => h('option', { value: v, selected: v === 100 }, t)));
+      const save = async (next) => { try { await saveSettings({ ...settings, name_size: next }); reload(); } catch (e) { showMsg(msgS, '儲存失敗：' + e.message, 'err'); } };
+      const apply = h('button', { class: 'small', onclick: () => {
+        const sel2 = cbs.map((l) => l.firstChild).filter((c) => c.checked).map((c) => c.value);
+        if (!sel2.length) { showMsg(msgS, '請先勾選師傅', 'err'); return; }
+        const next = { ...sizes };
+        sel2.forEach((a) => { if (Number(pick.value) === 100) delete next[a]; else next[a] = Number(pick.value); });
+        save(next);
+      } }, '套用到勾選的師傅');
+      const all = h('button', { class: 'small', onclick: () => save({}) }, '全部還原標準');
+      return h('details', {}, h('summary', {}, '名字大小（客製化）'),
+        h('p', { class: 'meta' }, '勾選師傅，選大小後按套用。只改行事曆上的名字大小（含早班、支援），每家店各自儲存。'),
+        h('div', {}, cbs), h('div', { class: 'row' }, pick, apply, all), msgS);
+    }
     const exp = L.exportBar(() => sheet, () => title, () => ({ page: 'calendar', store: sel.store, month: `${sel.y}-${L.pad(sel.m)}` }));
-    return [h('p', { class: 'meta' }, APP.canEditCal() ? '行事曆內容來自「排班表」；早班師傅選擇後會自動儲存。' : '行事曆內容來自「排班表」（唯讀）。'), APP.canEditCal() ? subscribePanel() : null, exp, sheet, msg].filter(Boolean);
+    return [h('p', { class: 'meta' }, APP.canEditCal() ? '行事曆內容來自「排班表」；早班師傅選擇後會自動儲存。' : '行事曆內容來自「排班表」（唯讀）。'), canE ? subscribePanel() : null, canE ? sizePanel() : null, exp, sheet, msg].filter(Boolean);
   }
   /* 唯讀的單店行事曆（給「兩店行事曆」並排顯示用） */
   APP.calSheet = async (store, y, m) => {
