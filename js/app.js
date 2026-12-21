@@ -150,7 +150,7 @@
   const canEditCal = () => { const p = state.profile; return !!p && (p.role === 'admin' || p.role === 'manager' || (p.role === 'accountant' && !!p.can_high)); }; // 行事曆：一般帳務不可修改
   const both = () => CONFIG.STORES.every((x) => state.stores.includes(x));
   const canOpen = (k) => (k === 'allcal' ? (state.profile.role === 'admin' || (state.profile.role === 'manager' && both())) : true) && !(state.profile.role === 'accountant' && !(ACCT_PAGES.includes(k) || (k === 'analysis' && (state.profile.can_analysis || state.profile.can_high)) || (k === 'petty' && (state.profile.can_petty || state.profile.can_high)) || (k === 'schedule' && state.profile.can_high)));
-  const VER = 81;
+  const VER = 82;
   /* 資料更新時間：最新一筆日報的日期與寫入時間 */
   function updateBadge() {
     const el = h('div', { class: 'upd' }, '資料更新時間：讀取中…');
@@ -237,9 +237,9 @@
     const { data, error } = await sb.rpc('admin_list_users');
     if (error) { list.replaceChildren(h('div', { class: 'msg err' }, '讀取失敗：' + error.message)); return; }
     const heads = ['帳號', '角色', ...CONFIG.STORES, '啟用', '可修改', '可看分析', '可用零用金', '高權限帳務', '資料起始日', '', ''];
-    list.replaceChildren(createPanel(), permTree(data), h('div', { class: 'tw utbl' }, h('table', {},
+    list.replaceChildren(createPanel(), permTree(data), h('details', {}, h('summary', {}, '表格檢視（備用）'), h('div', { class: 'tw utbl' }, h('table', {},
       h('thead', {}, h('tr', {}, heads.map((t, i) => h('th', { class: i === 0 ? 'l' : '' }, t)))),
-      h('tbody', {}, data.map(userRow)))));
+      h('tbody', {}, data.map(userRow))))));
   }
 
 
@@ -268,11 +268,12 @@
     return h('details', {}, h('summary', {}, '新增帳號'),
       h('div', { class: 'card', style: 'max-width:520px' }, h('label', {}, '電子郵件', email), h('label', {}, '顯示名稱', name), h('label', {}, '暫時密碼', pw),
         h('label', {}, '角色', role), h('div', {}, '授權店別：', ...cbs),
-        h('p', { class: 'meta' }, '建立後可在下方表格再調整可修改、可看分析、高權限等授權。離職的人建議用「取消啟用」，要永久移除才按該列的「刪除」。'),
+        h('p', { class: 'meta' }, '建立後可在下方「權限總覽」再調整可修改、可看分析、高權限等授權。離職的人建議用「取消啟用」，要永久移除才按該列的「刪除」。'),
         go, msg));
   }
 
   /* 權限總覽（唯讀樹狀圖）：角色 → 帳號 → 店別與可用功能 */
+  const openIds = new Set();
   function permTree(data) {
     const ALL = CONFIG.STORES;
     const pagesOf = (u) => {
@@ -294,18 +295,28 @@
     };
     const leaf = (u) => {
       const stores = u.role === 'admin' ? ALL : (u.stores || []);
-      return h('li', {}, h('details', {},
+      const c = userCtl(u, () => { openIds.add(u.id); renderUsers(); });
+      const lab = (t, el) => h('label', { class: 'inl', style: 'margin:0 12px 0 0' }, el, ' ' + t);
+      const det = h('details', { open: openIds.has(u.id), ontoggle: (e) => { if (e.target.open) openIds.add(u.id); else openIds.delete(u.id); } },
         h('summary', {}, h('b', {}, u.display_name || u.email), ' ', ...stores.map((x) => h('span', { class: 'chip' }, x)), u.is_active ? null : h('span', { class: 'chip off' }, '已停用')),
         h('div', { class: 'pdet' },
           h('div', {}, h('span', { class: 'k' }, '可用頁面：'), pagesOf(u).join('、') || '無（待開通）'),
           extras(u).length ? h('div', {}, h('span', { class: 'k' }, '其他：'), extras(u).join('；')) : null,
-          u.role === 'admin' ? h('div', {}, h('span', { class: 'k' }, '另外：'), '可看薪資試算、全部店別、可切換檢視身分') : null)));
+          u.role === 'admin' ? h('div', {}, h('span', { class: 'k' }, '另外：'), '可看薪資試算、全部店別、可切換檢視身分') : null,
+          u.role === 'admin' ? null : h('div', { class: 'pedit' },
+            h('div', {}, h('span', { class: 'k' }, '角色　'), c.roleSel),
+            h('div', {}, h('span', { class: 'k' }, '店別　'), ...CONFIG.STORES.map((s, i) => lab(s, c.storeCb[i]))),
+            h('div', {}, h('span', { class: 'k' }, '授權　'), lab('啟用', c.active), lab('可修改', c.edit), lab('可看分析', c.ana), lab('可用零用金', c.pet), lab('高權限帳務', c.high)),
+            h('div', {}, h('span', { class: 'k' }, '資料起始日　'), c.from),
+            h('div', { class: 'row' }, c.save, c.reset, c.del, c.msg)),
+          u.role === 'admin' ? null : h('p', { class: 'meta' }, '修改後按「儲存」；授權變更後，對方需重新登入才會生效。')));
+      return h('li', {}, det);
     };
     const act = data.filter((u) => u.is_active), off = data.filter((u) => !u.is_active);
     const grp = (title, users, open) => (users.length ? h('li', {}, h('details', { open }, h('summary', {}, h('b', {}, title), ` （${users.length}）`), h('ul', {}, users.map(leaf)))) : null);
     const acc = act.filter((u) => u.role === 'accountant');
-    return h('details', { class: 'ptree', open: true }, h('summary', {}, '權限總覽（樹狀圖，唯讀）'),
-      h('p', { class: 'meta' }, '點開帳號可看可用頁面；要修改請用下方表格。顯示依目前的實際設定計算，不含「檢視身分」預覽。'),
+    return h('details', { class: 'ptree', open: true }, h('summary', {}, '權限總覽（樹狀圖，可直接修改）'),
+      h('p', { class: 'meta' }, '點開帳號可看可用頁面，並直接勾選權限後按「儲存」。顯示依目前的實際設定計算，不含「檢視身分」預覽。'),
       h('ul', { class: 'root' },
         grp('超級管理員', act.filter((u) => u.role === 'admin'), true),
         grp('店長', act.filter((u) => u.role === 'manager'), true),
@@ -315,7 +326,7 @@
         grp('已停用', off, false)));
   }
 
-  function userRow(u) {
+  function userCtl(u, onSaved) {
     const me = u.id === state.profile.id;
     const roleSel = h('select', { disabled: me },
       ['pending', 'manager', 'accountant', 'admin'].map((r) => h('option', { value: r, selected: r === u.role }, ROLE[r])));
@@ -340,6 +351,7 @@
           if ((from.value || null) !== (u.data_from || null)) await must(sb.rpc('admin_set_data_from', { p_user: u.id, p_date: from.value || null }));
           u.role = roleSel.value; u.can_edit = edit.checked; u.can_analysis = ana.checked; u.can_petty = pet.checked; u.can_high = high.checked; u.is_active = active.checked; u.stores = stores; u.data_from = from.value || null;
           msg.textContent = '已儲存 ✓';
+          if (onSaved) onSaved();
         } catch (e) { msg.textContent = '失敗：' + e.message; }
         save.disabled = false;
       }
@@ -361,6 +373,10 @@
         renderUsers();
       }
     }, '刪除');
+    return { me, roleSel, storeCb, active, edit, ana, pet, high, from, msg, save, reset, del };
+  }
+  function userRow(u) {
+    const { me, roleSel, storeCb, active, edit, ana, pet, high, from, msg, save, reset, del } = userCtl(u);
     return h('tr', {},
       h('td', { class: 'l' }, h('b', {}, u.display_name), me ? ' (我)' : '', h('div', { class: 'em' }, u.email), h('div', { class: 'em' }, '最近登入：' + fmtTime(u.last_sign_in_at))),
       h('td', {}, roleSel), storeCb.map((c) => h('td', {}, c)),

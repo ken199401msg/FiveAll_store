@@ -320,3 +320,6 @@ details.recon>summary{font-weight:700;color:#12507a;font-size:17px}
 @media (min-width:1000px){.pairgrid{grid-template-columns:1fr 1fr}.main:has(.pair){max-width:none}}
 .exporting .pairgrid{grid-template-columns:repeat(2,max-content)}
 .pair>.pairgrid>.sheet{margin:0;box-shadow:none}
+.ptree .pedit{margin-top:8px;padding-top:8px;border-top:1px dashed #cfd6df}
+.ptree .pedit>div{margin:6px 0;display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.ptree .pedit select,.ptree .pedit input[type=date]{width:auto;padding:6px}
