@@ -134,6 +134,13 @@
     const entries = new Map(b.data.map((r) => [`${r.work_date}|${r.alias}`, r.kind]));
     return { settings, saved: !!a.data, entries };
   }
+  /* 支援／調店：本店外出（home_store）與來本店支援（to_store） */
+  async function loadSupport(store, y, m) {
+    const { start, end } = monthRange(y, m);
+    const { data, error } = await sb.from('schedule_support').select('*').or(`home_store.eq.${store},to_store.eq.${store}`);
+    if (error) throw new Error(error.message);
+    return (data || []).filter((s) => s.kind === 'weekly' || (s.work_date >= start && s.work_date <= end));
+  }
   /* 尚未儲存名單時：依近 60 天日報有上班的師傅帶入 */
   async function defaultRoster(store) {
     const since = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
@@ -283,5 +290,5 @@
       h('button', { onclick: run('share_image', toImage) }, '分享圖片'), msg);
   }
 
-  window.LIB = { STATUS, WEEK, pad, num, pct, div, todayTW, monthRange, myStores, loadMonth, picker, initialSel, exportBar, orderPanel, therapists, loadSchedule, defaultRoster };
+  window.LIB = { STATUS, WEEK, pad, num, pct, div, todayTW, monthRange, myStores, loadMonth, picker, initialSel, exportBar, orderPanel, therapists, loadSchedule, loadSupport, defaultRoster };
 })();

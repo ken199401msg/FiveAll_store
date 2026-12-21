@@ -39,11 +39,11 @@
   }
 
   async function load() {
-    const [sch, ths] = await Promise.all([L.loadSchedule(sel.store, sel.y, sel.m), L.therapists()]);
+    const [sch, ths, support] = await Promise.all([L.loadSchedule(sel.store, sel.y, sel.m), L.therapists(), L.loadSupport(sel.store, sel.y, sel.m).catch(() => [])]);
     let rosterDefault = false;
     if (!sch.settings.roster) { sch.settings.roster = await L.defaultRoster(sel.store); rosterDefault = true; }
     const byAlias = Object.fromEntries(ths.map((t) => [t.alias, t]));
-    return { ...sch, rosterDefault, ths, nameOf: (a) => (byAlias[a] ? byAlias[a].name : a) };
+    return { ...sch, support, rosterDefault, ths, nameOf: (a) => (byAlias[a] ? byAlias[a].name : a) };
   }
 
   const dstr = (d) => `${sel.y}-${L.pad(sel.m)}-${L.pad(d)}`;
@@ -57,6 +57,20 @@
   async function saveSettings(st) {
     const { error } = await sb.rpc('schedule_save_settings', { p_store: sel.store, p_settings: st });
     if (error) throw new Error(error.message);
+  }
+
+
+  /* ---------- 支援／調店 ---------- */
+  const dowOf = (date) => new Date(date + 'T00:00:00').getDay();
+  const tmOf = (s) => (s.start_time || s.end_time ? `${s.start_time || ''}–${s.end_time || ''}` : '');
+  function supportTools(data) {
+    const out = data.support.filter((s) => s.home_store === sel.store), inn = data.support.filter((s) => s.to_store === sel.store);
+    const match = (list, date, a) => {
+      const dw = dowOf(date); let weekly = null, once = null;
+      list.forEach((s) => { if (a && s.alias !== a) return; if (s.kind === 'weekly' && (s.dows || []).includes(dw)) weekly = weekly || s; if (s.kind === 'once' && s.work_date === date) once = once || s; });
+      return { weekly, once };
+    };
+    return { out, inn, outAt: (date, a) => match(out, date, a), inAt: (date, a) => { const m = match(inn, date, a); return m.weekly || m.once; } };
   }
 
   /* ---------- 設定面板：師傅名單、兼職、固定週休、人數 ---------- */
@@ -94,13 +108,58 @@
     return h('details', {}, h('summary', {}, '師傅名單、固定週休與人數設定'), box, h('div', { class: 'row' }, save), msg);
   }
 
+
+  /* ---------- 支援與調店設定 ---------- */
+  function supportPanel(data, reload) {
+    const { out, inn } = supportTools(data);
+    const can = APP.canEditCal();
+    const box = h('div'), msg = h('div');
+    const otherStores = CONFIG.STORES.filter((x) => x !== sel.store);
+    const desc = (s) => (s.kind === 'weekly' ? `每週${(s.dows || []).slice().sort().map((w) => L.WEEK[w]).join('、')} 固定` : `${s.work_date.slice(5).replace('-', '/')} 臨時`) + (tmOf(s) ? ` ${tmOf(s)}` : '') + (s.note ? `（${s.note}）` : '');
+    const del = (s) => h('button', { class: 'small', onclick: async () => {
+      if (!confirm('確定刪除這筆支援紀錄？')) return;
+      const { error } = await sb.rpc('support_delete', { p_id: s.id });
+      if (error) showMsg(msg, '刪除失敗：' + error.message, 'err'); else reload();
+    } }, '刪除');
+    const rows = [
+      ...out.map((s) => h('tr', {}, h('td', { class: 'l' }, data.nameOf(s.alias)), h('td', {}, `${s.home_store} → ${s.to_store}`), h('td', { class: 'l' }, desc(s)), h('td', {}, can ? del(s) : ''))),
+      ...inn.map((s) => h('tr', {}, h('td', { class: 'l' }, data.nameOf(s.alias)), h('td', {}, `${s.home_store} → ${s.to_store}（來本店）`), h('td', { class: 'l' }, desc(s)), h('td', {})))
+    ];
+    box.append(rows.length ? h('div', { class: 'tw' }, h('table', {}, h('thead', {}, h('tr', {}, ['師傅', '調動', '內容', ''].map((t) => h('th', {}, t)))), h('tbody', {}, rows))) : h('p', { class: 'meta' }, '尚無支援或調店紀錄。'));
+    if (can && otherStores.length) {
+      const who = h('select', {}, data.settings.roster.map((a) => h('option', { value: a }, data.nameOf(a))));
+      const to = h('select', {}, otherStores.map((x) => h('option', { value: x }, x)));
+      const kind = h('select', {}, h('option', { value: 'once' }, '臨時支援（某天幾個小時，之後回原店）'), h('option', { value: 'weekly' }, '每週固定調店（整天在支援店）'));
+      const date = h('input', { type: 'date', value: `${sel.y}-${L.pad(sel.m)}-01` });
+      const st = h('input', { type: 'time' }), en = h('input', { type: 'time' });
+      const note = h('input', { type: 'text', maxlength: 40, placeholder: '備註（選填）' });
+      const dows = [0, 1, 2, 3, 4, 5, 6].map((w) => h('label', { class: 'inl', style: 'margin:0 8px 0 0' }, h('input', { type: 'checkbox', value: w }), '週' + L.WEEK[w]));
+      const onceBox = h('div', { class: 'row' }, h('label', {}, '日期', date), h('label', {}, '開始', st), h('label', {}, '結束', en));
+      const weekBox = h('div', { class: 'row', style: 'display:none' }, dows);
+      kind.onchange = () => { onceBox.style.display = kind.value === 'once' ? '' : 'none'; weekBox.style.display = kind.value === 'weekly' ? '' : 'none'; };
+      const add = h('button', { class: 'small', onclick: async () => {
+        const wd = dows.map((l) => l.firstChild).filter((c) => c.checked).map((c) => Number(c.value));
+        if (kind.value === 'weekly' && !wd.length) { showMsg(msg, '請勾選星期', 'err'); return; }
+        if (kind.value === 'once' && !date.value) { showMsg(msg, '請選日期', 'err'); return; }
+        add.disabled = true;
+        const { error } = await sb.rpc('support_save', { p_id: null, p_kind: kind.value, p_home: sel.store, p_to: to.value, p_alias: who.value, p_date: kind.value === 'once' ? date.value : null, p_dows: kind.value === 'weekly' ? wd : null, p_start: kind.value === 'once' ? st.value : '', p_end: kind.value === 'once' ? en.value : '', p_note: note.value });
+        if (error) { showMsg(msg, '新增失敗：' + error.message, 'err'); add.disabled = false; } else reload();
+      } }, '新增');
+      box.append(h('div', { class: 'row' }, h('label', {}, '師傅（本店）', who), h('label', {}, '支援店', to), h('label', {}, '類型', kind)), onceBox, weekBox, h('div', { class: 'row' }, note, add),
+        h('p', { class: 'meta' }, '臨時支援：師傅仍算本店上班，班表與行事曆會註記去哪一店、幾點到幾點。每週固定調店：該星期不計入本店上班人數，改計入支援店（支援店班表多出一欄「支援」），可在班表格子改選「休假」覆蓋。'));
+    }
+    return h('details', {}, h('summary', {}, `支援與調店（${out.length + inn.length}）`), box, msg);
+  }
+
   /* ---------- 排班表 ---------- */
   function buildSchedule(data, reload) {
     const { settings, entries, nameOf } = data;
     const roster = settings.roster;
     const { last } = L.monthRange(sel.y, sel.m);
     const isPart = (a) => settings.parttime.includes(a);
-    const working = (date, a) => { const k = entries.get(`${date}|${a}`); return isPart(a) ? k === 'work' : k !== 'leave'; };
+    const sup = supportTools(data);
+    const inAliases = [...new Set(sup.inn.map((x) => x.alias))].filter((a) => !roster.includes(a));
+    const working = (date, a) => { const k = entries.get(`${date}|${a}`); if (isPart(a)) return k === 'work'; if (k === 'leave') return false; if (!k && sup.outAt(date, a).weekly) return false; return true; };
     const label = (k, a) => (k === 'leave' ? '休假' : k === 'work' ? (isPart(a) ? '上班(兼職)' : '上班') : '');
     const cls = (k) => (k === 'leave' ? 'lvc' : k === 'work' ? 'wkc' : '');
     const title = `${sel.store} ${sel.y}年${sel.m}月 排班表`;
@@ -113,7 +172,7 @@
       let short = 0;
       countTds.forEach(({ d, dow, td }) => {
         const date = dstr(d);
-        const n = roster.filter((a) => working(date, a)).length;
+        const n = roster.filter((a) => working(date, a)).length + inAliases.filter((a) => sup.inAt(date, a)).length;
         const need = dow === 0 || dow === 6 || HOL.is(date) ? settings.weekend_staff : settings.weekday_staff;
         td.textContent = need > 0 ? `${n}／${need}` : String(n);
         td.className = 'cnt' + (need > 0 && n < need ? ' low' : '');
@@ -135,9 +194,14 @@
     function cell(d, a, we) {
       const key = `${dstr(d)}|${a}`;
       const cur = entries.get(key) || '';
-      const td = h('td', { class: (we + ' ' + cls(cur)).trim() });
-      const eo = h('span', { class: 'eo' }, label(cur, a));
-      const opts = [['', ''], ['leave', PHONE ? '休' : '休假'], ['work', PHONE ? '上' : (isPart(a) ? '上班(兼職)' : '上班')]];
+      const o = sup.outAt(dstr(d), a);
+      const wkLab = o.weekly ? '→' + o.weekly.to_store : '';
+      const lab = (k) => (k ? label(k, a) : wkLab);
+      const tcls = (k) => (we + ' ' + cls(k) + (!k && o.weekly ? ' supc' : '')).trim();
+      const td = h('td', { class: tcls(cur) });
+      const eo = h('span', { class: 'eo' }, lab(cur));
+      const note = o.once ? h('div', { class: 'supn' }, `→${o.once.to_store} ${tmOf(o.once)}`.trim()) : null;
+      const opts = [['', wkLab], ['leave', PHONE ? '休' : '休假'], ['work', PHONE ? '上' : (isPart(a) ? '上班(兼職)' : '上班')]];
       const s = h('select', {
         class: 'noexp cs', onchange: async () => {
           const k = s.value;
@@ -146,17 +210,18 @@
           s.disabled = false;
           if (error) { s.value = entries.get(key) || ''; alert('儲存失敗：' + error.message); return; }
           if (k) entries.set(key, k); else entries.delete(key);
-          eo.textContent = label(k, a);
-          td.className = (we + ' ' + cls(k)).trim();
+          eo.textContent = lab(k);
+          td.className = tcls(k);
           recalc();
         }
       }, opts.map(([v, t]) => h('option', { value: v, selected: v === cur }, t)));
       td.append(eo, s);
+      if (note) td.append(note);
       return td;
     }
 
     const head = h('tr', {}, h('th', { class: 'l stk' }, '日期'), h('th', {}, '國定假日'),
-      roster.map((a) => h('th', PHONE ? { title: nameOf(a) } : {}, PHONE ? (a + (isPart(a) ? '兼' : '')) : nameOf(a) + (isPart(a) ? '（兼）' : ''))), h('th', {}, PHONE ? '人數' : '當日上班人數'));
+      roster.map((a) => h('th', PHONE ? { title: nameOf(a) } : {}, PHONE ? (a + (isPart(a) ? '兼' : '')) : nameOf(a) + (isPart(a) ? '（兼）' : ''))), inAliases.map((a) => h('th', { class: 'supc' }, (PHONE ? a : nameOf(a)) + '（支援）')), h('th', {}, PHONE ? '人數' : '當日上班人數'));
     const rows = [];
     for (let d = 1; d <= last; d++) {
       const dow = new Date(sel.y, sel.m - 1, d).getDay();
@@ -166,10 +231,10 @@
       const hn = HOL.name(dstr(d));
       const dtd = h('td', { class: ('stk ' + we).trim() }, `${sel.m}/${d} 週${L.WEEK[dow]}`);
       dateTd[d] = dtd;
-      rows.push(h('tr', {}, dtd, h('td', { class: 'holc' }, hn), roster.map((a) => cell(d, a, we)), cnt));
+      rows.push(h('tr', {}, dtd, h('td', { class: 'holc' }, hn), roster.map((a) => cell(d, a, we)), inAliases.map((a) => { const m = sup.inAt(dstr(d), a); return h('td', { class: (we + (m ? ' supc' : '')).trim() }, m ? ('支援 ' + tmOf(m)).trim() : ''); }), cnt));
     }
-    const fw = h('tr', { class: 'tot' }, h('td', { class: 'stk' }, '上班天數'), h('td', {}), roster.map((a) => (footWork[a] = h('td', {}))), h('td', {}));
-    const fl = h('tr', { class: 'tot' }, h('td', { class: 'stk' }, '休假天數'), h('td', {}), roster.map((a) => (footLeave[a] = h('td', {}))), h('td', {}));
+    const fw = h('tr', { class: 'tot' }, h('td', { class: 'stk' }, '上班天數'), h('td', {}), roster.map((a) => (footWork[a] = h('td', {}))), inAliases.map(() => h('td', {})), h('td', {}));
+    const fl = h('tr', { class: 'tot' }, h('td', { class: 'stk' }, '休假天數'), h('td', {}), roster.map((a) => (footLeave[a] = h('td', {}))), inAliases.map(() => h('td', {})), h('td', {}));
     recalc();
 
     const msg = h('div');
@@ -201,7 +266,7 @@
     const sheet = h('div', { class: 'sheet' }, h('h3', {}, title), sumEl,
       h('div', { class: 'tw' }, h('table', {}, h('thead', {}, head), h('tbody', {}, rows), h('tfoot', {}, fw, fl))));
     const exp = L.exportBar(() => sheet, () => title, () => ({ page: 'schedule', store: sel.store, month: `${sel.y}-${L.pad(sel.m)}` }));
-    return [settingsPanel(data, reload), h('div', { class: 'act' }, fill, clear), msg, exp, sheet];
+    return [settingsPanel(data, reload), supportPanel(data, reload), h('div', { class: 'act' }, fill, clear), msg, exp, sheet];
   }
 
   /* ---------- 日曆訂閱連結（Apple／Google 日曆） ---------- */
@@ -256,6 +321,15 @@
     }
     byDate.forEach((o) => { o.leave.sort((a, b) => orderOf(a) - orderOf(b)); o.work.sort((a, b) => orderOf(a) - orderOf(b)); });
 
+    const sup = supportTools(data);
+    const supOf = (date) => {
+      const r = [], seen = new Set();
+      sup.out.forEach((x) => { if (seen.has(x.alias)) return; const m = sup.outAt(date, x.alias); const y = m.once || m.weekly; if (y) { seen.add(x.alias); r.push(y.kind === 'once' ? `${nameOf(x.alias)} →${y.to_store} ${tmOf(y)}`.trim() : `${nameOf(x.alias)} 調${y.to_store}`); } });
+      [...new Set(sup.inn.map((x) => x.alias))].forEach((a) => { if (sup.inAt(date, a)) r.push(`${nameOf(a)}（支援）`); });
+      return r;
+    };
+    let hasSup = false;
+    for (let d = 1; d <= last; d++) if (supOf(dstr(d)).length) { hasSup = true; break; }
     const first = new Date(sel.y, sel.m - 1, 1).getDay();
     const weeks = Math.ceil((first + last) / 7);
     const rows = [];
@@ -265,7 +339,9 @@
       rows.push(
         h('tr', { class: 'wkstart' }, h('th', { class: 'rl' }, '標籤'), days.map((d, c) => h('td', { class: ('dl ' + tdc(c)).trim() }, d ? `${sel.m}/${d}` : ''))),
         h('tr', {}, h('th', { class: 'rl' }, '休假'), days.map((d, c) => h('td', { class: ('nm ' + tdc(c)).trim() }, d ? ((byDate.get(dstr(d)) || { leave: [] }).leave.map((a) => h('div', {}, nameOf(a)))) : ''))),
-        h('tr', {}, h('th', { class: 'rl' }, '上班'), days.map((d, c) => h('td', { class: ('nm wk ' + tdc(c)).trim() }, d ? [((byDate.get(dstr(d)) || { work: [] }).work.map((a) => h('div', {}, nameOf(a)))), HOL.is(dstr(d)) ? h('div', { class: 'holt' }, HOL.name(dstr(d))) : null] : ''))));
+        h('tr', {}, h('th', { class: 'rl' }, '上班'), days.map((d, c) => h('td', { class: ('nm wk ' + tdc(c)).trim() }, d ? [((byDate.get(dstr(d)) || { work: [] }).work.map((a) => h('div', {}, nameOf(a)))), HOL.is(dstr(d)) ? h('div', { class: 'holt' }, HOL.name(dstr(d))) : null] : ''))),
+        hasSup ? h('tr', {}, h('th', { class: 'rl' }, '支援'), days.map((d, c) => h('td', { class: ('nm sm ' + tdc(c)).trim() }, d ? supOf(dstr(d)).map((t) => h('div', {}, t)) : ''))) : null
+      );
     }
     const head = h('tr', {}, h('th', { class: 'rl' }, ''), L.WEEK.map((t, c) => h('th', { class: c === 0 || c === 6 ? 'we' : '' }, '週' + t)));
 

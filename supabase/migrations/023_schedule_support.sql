@@ -1,0 +1,3 @@
+-- 支援／調店：schedule_support 表（臨時 once／每週固定 weekly）
+-- 唯讀 RLS：can_see_store(home_store) 或 can_see_store(to_store)；寫入只走 RPC support_save / support_delete（app_can_schedule + can_see_store(home)）
+-- 函式全文見資料庫
