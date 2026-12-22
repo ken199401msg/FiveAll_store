@@ -1,0 +1,1 @@
+-- schedule_partial_leave：時段請假（當天仍算上班，行事曆註記時段）；寫入走 RPC partial_leave_save / partial_leave_delete；函式全文見資料庫

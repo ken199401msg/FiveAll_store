@@ -141,6 +141,13 @@
     if (error) throw new Error(error.message);
     return (data || []).filter((s) => s.kind === 'weekly' || (s.work_date >= start && s.work_date <= end));
   }
+  /* 時段請假（當天仍上班，只註記不在的時段） */
+  async function loadPartial(store, y, m) {
+    const { start, end } = monthRange(y, m);
+    const { data, error } = await sb.from('schedule_partial_leave').select('*').eq('store', store).gte('work_date', start).lte('work_date', end).order('work_date').order('start_time');
+    if (error) throw new Error(error.message);
+    return data || [];
+  }
   /* 尚未儲存名單時：依近 60 天日報有上班的師傅帶入 */
   async function defaultRoster(store) {
     const since = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
@@ -301,5 +308,5 @@
       h('button', { onclick: run('share_pdf', sharePdf) }, '分享 PDF'), msg);
   }
 
-  window.LIB = { STATUS, WEEK, pad, num, pct, div, todayTW, monthRange, myStores, loadMonth, picker, initialSel, exportBar, buildPdf, orderPanel, therapists, loadSchedule, loadSupport, defaultRoster };
+  window.LIB = { STATUS, WEEK, pad, num, pct, div, todayTW, monthRange, myStores, loadMonth, picker, initialSel, exportBar, buildPdf, orderPanel, therapists, loadSchedule, loadSupport, loadPartial, defaultRoster };
 })();

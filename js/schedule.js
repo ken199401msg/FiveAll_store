@@ -40,11 +40,11 @@
   }
 
   async function load() {
-    const [sch, ths, support] = await Promise.all([L.loadSchedule(sel.store, sel.y, sel.m), L.therapists(), L.loadSupport(sel.store, sel.y, sel.m).catch(() => [])]);
+    const [sch, ths, support, partial] = await Promise.all([L.loadSchedule(sel.store, sel.y, sel.m), L.therapists(), L.loadSupport(sel.store, sel.y, sel.m).catch(() => []), L.loadPartial(sel.store, sel.y, sel.m).catch(() => [])]);
     let rosterDefault = false;
     if (!sch.settings.roster) { sch.settings.roster = await L.defaultRoster(sel.store); rosterDefault = true; }
     const byAlias = Object.fromEntries(ths.map((t) => [t.alias, t]));
-    return { ...sch, support, rosterDefault, ths, nameOf: (a) => (byAlias[a] ? byAlias[a].name : a) };
+    return { ...sch, support, partial, rosterDefault, ths, nameOf: (a) => (byAlias[a] ? byAlias[a].name : a) };
   }
 
   const dstr = (d) => `${sel.y}-${L.pad(sel.m)}-${L.pad(d)}`;
@@ -109,6 +109,33 @@
     return h('details', {}, h('summary', {}, '師傅名單、固定週休與人數設定'), box, h('div', { class: 'row' }, save), msg);
   }
 
+
+  /* ---------- 時段請假（當天仍上班，行事曆註記不在的時段）---------- */
+  function partialPanel(data, reload) {
+    const can = APP.canEditCal();
+    const msg = h('div');
+    const rows = (data.partial || []).map((r) => h('tr', {}, h('td', { class: 'l' }, data.nameOf(r.alias)), h('td', {}, r.work_date.slice(5).replace('-', '/')), h('td', {}, `${r.start_time}–${r.end_time}`),
+      h('td', {}, can ? h('button', { class: 'small', onclick: async () => {
+        if (!confirm('確定刪除這筆時段請假？')) return;
+        const { error } = await sb.rpc('partial_leave_delete', { p_id: r.id });
+        if (error) showMsg(msg, '刪除失敗：' + error.message, 'err'); else reload();
+      } }, '刪除') : '')));
+    const box = h('div', {}, rows.length ? h('div', { class: 'tw' }, h('table', {}, h('thead', {}, h('tr', {}, ['師傅', '日期', '請假時段', ''].map((t) => h('th', {}, t)))), h('tbody', {}, rows))) : h('p', { class: 'meta' }, '本月沒有時段請假。'));
+    if (can) {
+      const who = h('select', {}, data.settings.roster.map((a) => h('option', { value: a }, data.nameOf(a))));
+      const date = h('input', { type: 'date', value: `${sel.y}-${L.pad(sel.m)}-01` });
+      const st = h('input', { type: 'time' }), en = h('input', { type: 'time' });
+      const add = h('button', { class: 'small', onclick: async () => {
+        if (!date.value || !st.value || !en.value) { showMsg(msg, '請填日期、開始與結束時間', 'err'); return; }
+        add.disabled = true;
+        const { error } = await sb.rpc('partial_leave_save', { p_store: sel.store, p_alias: who.value, p_date: date.value, p_start: st.value, p_end: en.value });
+        if (error) { showMsg(msg, '新增失敗：' + error.message, 'err'); add.disabled = false; } else reload();
+      } }, '新增');
+      box.append(h('div', { class: 'row' }, h('label', {}, '師傅', who), h('label', {}, '日期', date), h('label', {}, '開始', st), h('label', {}, '結束', en), add),
+        h('p', { class: 'meta' }, '師傅當天仍算上班（人數不扣），行事曆「上班」欄會在名字旁用小字註記請假時段。整天請假請直接在班表選「休假」。'));
+    }
+    return h('details', {}, h('summary', {}, `時段請假（${(data.partial || []).length}）`), box, msg);
+  }
 
   /* ---------- 支援與調店設定 ---------- */
   function supportPanel(data, reload) {
@@ -267,7 +294,7 @@
     const sheet = h('div', { class: 'sheet' }, h('h3', {}, title), sumEl,
       h('div', { class: 'tw' }, h('table', {}, h('thead', {}, head), h('tbody', {}, rows), h('tfoot', {}, fw, fl))));
     const exp = L.exportBar(() => sheet, () => title, () => ({ page: 'schedule', store: sel.store, month: `${sel.y}-${L.pad(sel.m)}` }));
-    return [settingsPanel(data, reload), supportPanel(data, reload), h('div', { class: 'act' }, fill, clear), msg, exp, sheet];
+    return [settingsPanel(data, reload), supportPanel(data, reload), partialPanel(data, reload), h('div', { class: 'act' }, fill, clear), msg, exp, sheet];
   }
 
   /* ---------- 日曆訂閱連結（Apple／Google 日曆） ---------- */
@@ -325,6 +352,9 @@
 
     const sizes = settings.name_size || {};
     const nmEl = (a) => (sizes[a] && sizes[a] !== 100 ? h('span', { style: `font-size:${sizes[a]}%` }, nameOf(a)) : nameOf(a));
+    const partAll = (date) => (data.partial || []).filter((r) => r.work_date === date && entries.get(`${date}|${r.alias}`) !== 'leave');
+    const partNote = (date, a) => partAll(date).filter((r) => r.alias === a).map((r) => `${r.start_time}–${r.end_time} 請假`).join('、');
+    const partOf = (date) => partAll(date).filter((r) => !((byDate.get(date) || { work: [] }).work.includes(r.alias))).map((r) => ({ a: r.alias, t: `${r.start_time}–${r.end_time} 請假` }));
     const sup = supportTools(data);
     const supOf = (date) => {
       const r = [], seen = new Set();
@@ -341,7 +371,7 @@
       rows.push(
         h('tr', { class: 'wkstart' }, h('th', { class: 'rl' }, '日期'), days.map((d, c) => h('td', { class: ('dl ' + tdc(c)).trim() }, d ? `${sel.m}/${d}` : ''))),
         h('tr', {}, h('th', { class: 'rl' }, '休假'), days.map((d, c) => h('td', { class: ('nm ' + tdc(c)).trim() }, d ? ((byDate.get(dstr(d)) || { leave: [] }).leave.map((a) => h('div', {}, nmEl(a)))) : ''))),
-        h('tr', {}, h('th', { class: 'rl' }, '上班'), days.map((d, c) => h('td', { class: ('nm wk ' + tdc(c)).trim() }, d ? [((byDate.get(dstr(d)) || { work: [] }).work.map((a) => h('div', {}, nmEl(a)))), supOf(dstr(d)).map((q) => h('div', {}, nmEl(q.a), h('span', { class: 'supsm' }, ' ' + q.t))), HOL.is(dstr(d)) ? h('div', { class: 'holt' }, HOL.name(dstr(d))) : null] : '')))
+        h('tr', {}, h('th', { class: 'rl' }, '上班'), days.map((d, c) => h('td', { class: ('nm wk ' + tdc(c)).trim() }, d ? [((byDate.get(dstr(d)) || { work: [] }).work.map((a) => h('div', {}, nmEl(a), partNote(dstr(d), a) ? h('span', { class: 'supsm' }, ' ' + partNote(dstr(d), a)) : null))), partOf(dstr(d)).concat(supOf(dstr(d))).map((q) => h('div', {}, nmEl(q.a), h('span', { class: 'supsm' }, ' ' + q.t))), HOL.is(dstr(d)) ? h('div', { class: 'holt' }, HOL.name(dstr(d))) : null] : '')))
       );
     }
     const head = h('tr', {}, h('th', { class: 'rl' }, ''), L.WEEK.map((t, c) => h('th', { class: c === 0 || c === 6 ? 'we' : '' }, '週' + t)));
