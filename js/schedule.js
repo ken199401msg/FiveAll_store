@@ -353,8 +353,13 @@
     const sizes = settings.name_size || {};
     const nmEl = (a) => (sizes[a] && sizes[a] !== 100 ? h('span', { style: `font-size:${sizes[a]}%` }, nameOf(a)) : nameOf(a));
     const partAll = (date) => (data.partial || []).filter((r) => r.work_date === date && entries.get(`${date}|${r.alias}`) !== 'leave');
-    const partNote = (date, a) => partAll(date).filter((r) => r.alias === a).map((r) => `${r.start_time}–${r.end_time} 請假`).join('、');
-    const partOf = (date) => partAll(date).filter((r) => !((byDate.get(date) || { work: [] }).work.includes(r.alias))).map((r) => ({ a: r.alias, t: `${r.start_time}–${r.end_time} 請假` }));
+    // 同一位師傅同一時段只在底下備註寫一次；名字紅字＋※標記
+    const partKeys = [];
+    (data.partial || []).forEach((r) => { if (entries.get(`${r.work_date}|${r.alias}`) === 'leave') return; const k = `${r.alias}|${r.start_time}|${r.end_time}`; if (!partKeys.includes(k)) partKeys.push(k); });
+    const markOf = (r) => { const i = partKeys.indexOf(`${r.alias}|${r.start_time}|${r.end_time}`); return partKeys.length > 1 ? `※${i + 1}` : '※'; };
+    const nameRed = (a, marks) => h('span', { class: 'ptred' }, nmEl(a), h('span', { class: 'ptmk' }, marks.join('')));
+    const partMarks = (date, a) => partAll(date).filter((r) => r.alias === a).map(markOf);
+    const partOf = (date) => partAll(date).filter((r) => !((byDate.get(date) || { work: [] }).work.includes(r.alias))).map((r) => ({ a: r.alias, marks: [markOf(r)] }));
     const sup = supportTools(data);
     const supOf = (date) => {
       const r = [], seen = new Set();
@@ -371,7 +376,7 @@
       rows.push(
         h('tr', { class: 'wkstart' }, h('th', { class: 'rl' }, '日期'), days.map((d, c) => h('td', { class: ('dl ' + tdc(c)).trim() }, d ? `${sel.m}/${d}` : ''))),
         h('tr', {}, h('th', { class: 'rl' }, '休假'), days.map((d, c) => h('td', { class: ('nm ' + tdc(c)).trim() }, d ? ((byDate.get(dstr(d)) || { leave: [] }).leave.map((a) => h('div', {}, nmEl(a)))) : ''))),
-        h('tr', {}, h('th', { class: 'rl' }, '上班'), days.map((d, c) => h('td', { class: ('nm wk ' + tdc(c)).trim() }, d ? [((byDate.get(dstr(d)) || { work: [] }).work.map((a) => h('div', {}, nmEl(a), partNote(dstr(d), a) ? h('span', { class: 'supsm' }, ' ' + partNote(dstr(d), a)) : null))), partOf(dstr(d)).concat(supOf(dstr(d))).map((q) => h('div', {}, nmEl(q.a), h('span', { class: 'supsm' }, ' ' + q.t))), HOL.is(dstr(d)) ? h('div', { class: 'holt' }, HOL.name(dstr(d))) : null] : '')))
+        h('tr', {}, h('th', { class: 'rl' }, '上班'), days.map((d, c) => h('td', { class: ('nm wk ' + tdc(c)).trim() }, d ? [((byDate.get(dstr(d)) || { work: [] }).work.map((a) => h('div', {}, partMarks(dstr(d), a).length ? nameRed(a, partMarks(dstr(d), a)) : nmEl(a)))), partOf(dstr(d)).concat(supOf(dstr(d))).map((q) => h('div', {}, q.marks ? nameRed(q.a, q.marks) : [nmEl(q.a), h('span', { class: 'supsm' }, ' ' + q.t)])), HOL.is(dstr(d)) ? h('div', { class: 'holt' }, HOL.name(dstr(d))) : null] : '')))
       );
     }
     const head = h('tr', {}, h('th', { class: 'rl' }, ''), L.WEEK.map((t, c) => h('th', { class: c === 0 || c === 6 ? 'we' : '' }, '週' + t)));
@@ -397,6 +402,10 @@
       h('tr', { class: 'earlylab' }, h('td', { colspan: 8, class: 'early-t' }, labelEo, canE ? labelIn : null)),
       h('tr', {}, h('th', { class: 'rl' }, ''), L.WEEK.map((t, c) => h('th', { class: c === 0 || c === 6 ? 'we' : '' }, '週' + t))),
       h('tr', {}, h('th', { class: 'rl' }, '早班'), earlyCells));
+    if (partKeys.length) {
+      rows.push(h('tr', { class: 'noterow' }, h('td', { colspan: 8, class: 'ptnote' }, h('b', {}, '備註：'),
+        partKeys.map((k, i) => { const [a, st, en] = k.split('|'); return h('span', { class: 'ptitem' }, h('span', { class: 'ptred' }, partKeys.length > 1 ? `※${i + 1}` : '※'), ` ${nameOf(a)} ${st}–${en} 請假`); }))));
+    }
 
     const sheet = h('div', { class: 'sheet cal' }, h('h3', {}, title),
       h('div', { class: 'tw' }, h('table', { class: 'calt' }, h('thead', {}, head), h('tbody', {}, rows))));

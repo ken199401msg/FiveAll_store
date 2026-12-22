@@ -331,3 +331,11 @@ details.recon>summary{font-weight:700;color:#12507a;font-size:17px}
 /* 上班欄：每位師傅自成一組，說明緊貼自己的名字，組與組之間拉開距離 */
 .sheet .calt td.nm.wk>div+div{margin-top:12px}
 .sheet .calt td.nm.wk .supsm{margin-top:-3px;line-height:1.1}
+
+/* 時段請假：名字紅字＋※，備註寫在表格最下面 */
+.ptred{color:#d11}
+.ptmk{font-size:.5em;vertical-align:super;margin-left:2px;font-weight:700}
+.sheet .calt tr.noterow td{border:none;background:transparent;text-align:left;padding:10px 4px 2px;font-size:16px}
+.exporting .calt tr.noterow td{font-size:24px}
+.ptitem{margin-right:22px;white-space:nowrap}
+.ptitem .ptred{font-weight:700}
