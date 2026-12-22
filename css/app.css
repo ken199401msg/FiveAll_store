@@ -324,7 +324,7 @@ details.recon>summary{font-weight:700;color:#12507a;font-size:17px}
 .ptree .pedit>div{margin:6px 0;display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .ptree .pedit select,.ptree .pedit input[type=date]{width:auto;padding:6px}
 
-.supsm{font-size:.62em;font-weight:600;color:#1f3f8f;white-space:nowrap}
+.supsm{display:block;text-align:center;font-size:.62em;font-weight:600;color:#1f3f8f;white-space:nowrap;line-height:1.3}
 
 .sheet .calt tr.earlylab td{border:none;background:transparent;padding:10px 4px 4px}
 .sheet .calt tr.earlylab .early-t{margin:0}
