@@ -328,3 +328,6 @@ details.recon>summary{font-weight:700;color:#12507a;font-size:17px}
 
 .sheet .calt tr.earlylab td{border:none;background:transparent;padding:10px 4px 4px}
 .sheet .calt tr.earlylab .early-t{margin:0}
+/* 上班欄：每位師傅自成一組，說明緊貼自己的名字，組與組之間拉開距離 */
+.sheet .calt td.nm.wk>div+div{margin-top:12px}
+.sheet .calt td.nm.wk .supsm{margin-top:-3px;line-height:1.1}
