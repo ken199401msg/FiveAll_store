@@ -352,20 +352,40 @@
 
     const sizes = settings.name_size || {};
     const nmEl = (a) => (sizes[a] && sizes[a] !== 100 ? h('span', { style: `font-size:${sizes[a]}%` }, nameOf(a)) : nameOf(a));
+    // 時段請假與支援：名字紅字＋※標記，同樣內容只在底下備註寫一次
     const partAll = (date) => (data.partial || []).filter((r) => r.work_date === date && entries.get(`${date}|${r.alias}`) !== 'leave');
-    // 同一位師傅同一時段只在底下備註寫一次；名字紅字＋※標記
-    const partKeys = [];
-    (data.partial || []).forEach((r) => { if (entries.get(`${r.work_date}|${r.alias}`) === 'leave') return; const k = `${r.alias}|${r.start_time}|${r.end_time}`; if (!partKeys.includes(k)) partKeys.push(k); });
-    const markOf = (r) => { const i = partKeys.indexOf(`${r.alias}|${r.start_time}|${r.end_time}`); return partKeys.length > 1 ? `※${i + 1}` : '※'; };
-    const nameRed = (a, marks) => h('span', { class: 'ptred' }, nmEl(a), h('span', { class: 'ptmk' }, marks.join('')));
-    const partMarks = (date, a) => partAll(date).filter((r) => r.alias === a).map(markOf);
-    const partOf = (date) => partAll(date).filter((r) => !((byDate.get(date) || { work: [] }).work.includes(r.alias))).map((r) => ({ a: r.alias, marks: [markOf(r)] }));
     const sup = supportTools(data);
-    const supOf = (date) => {
-      const r = [], seen = new Set();
-      sup.out.forEach((x) => { if (seen.has(x.alias)) return; const m = sup.outAt(date, x.alias); const y = m.once || m.weekly; if (y) { seen.add(x.alias); r.push({ a: x.alias, t: y.kind === 'once' ? `→${y.to_store} ${tmOf(y)}`.trim() : `調${y.to_store}` }); } });
-      [...new Set(sup.inn.map((x) => x.alias))].forEach((a) => { if (sup.inAt(date, a)) r.push({ a, t: '支援' }); });
+    const inAl = [...new Set(sup.inn.map((x) => x.alias))];
+    const tmTxt = (y) => (tmOf(y) ? ' ' + tmOf(y) : '');
+    function itemsOf(date) { // 這一天每筆註記：{ a: 師傅代號, key: 去重用, text: 備註文字 }
+      const r = [];
+      partAll(date).forEach((p) => r.push({ a: p.alias, key: `L|${p.alias}|${p.start_time}|${p.end_time}`, text: `${nameOf(p.alias)} ${p.start_time}–${p.end_time} 請假` }));
+      const seen = new Set();
+      sup.out.forEach((x) => {
+        if (seen.has(x.alias)) return;
+        const m = sup.outAt(date, x.alias), y = m.once || m.weekly;
+        if (!y) return;
+        seen.add(x.alias);
+        r.push(y.kind === 'once' ? { a: x.alias, key: `O|${x.alias}|${y.to_store}|${y.start_time}|${y.end_time}`, text: `${nameOf(x.alias)} 前往${y.to_store}支援${tmTxt(y)}` }
+          : { a: x.alias, key: `W|${x.alias}|${y.to_store}`, text: `${nameOf(x.alias)} 固定調${y.to_store}（整天）` });
+      });
+      inAl.forEach((a) => {
+        const y = sup.inAt(date, a);
+        if (!y) return;
+        r.push(y.kind === 'once' ? { a, key: `I|${a}|${y.home_store}|${y.start_time}|${y.end_time}`, text: `${nameOf(a)} 來自${y.home_store}支援${tmTxt(y)}` }
+          : { a, key: `V|${a}|${y.home_store}`, text: `${nameOf(a)} 固定由${y.home_store}來支援（整天）` });
+      });
       return r;
+    }
+    const noteKeys = [], noteText = {};
+    for (let d = 1; d <= last; d++) itemsOf(dstr(d)).forEach((it) => { if (!noteKeys.includes(it.key)) { noteKeys.push(it.key); noteText[it.key] = it.text; } });
+    const markOf = (it) => (noteKeys.length > 1 ? `※${noteKeys.indexOf(it.key) + 1}` : '※');
+    const nameRed = (a, marks) => h('span', { class: 'ptred' }, nmEl(a), h('span', { class: 'ptmk' }, marks.join('')));
+    const marksOf = (date, a) => itemsOf(date).filter((it) => it.a === a).map(markOf);
+    const extraOf = (date) => { // 不在「上班」名單內、但有註記的人（全職師傅時段請假、支援）
+      const wk = (byDate.get(date) || { work: [] }).work, out = [], seen = new Set();
+      itemsOf(date).forEach((it) => { if (wk.includes(it.a) || seen.has(it.a)) return; seen.add(it.a); out.push({ a: it.a, marks: marksOf(date, it.a) }); });
+      return out;
     };
     const first = new Date(sel.y, sel.m - 1, 1).getDay();
     const weeks = Math.ceil((first + last) / 7);
@@ -376,7 +396,7 @@
       rows.push(
         h('tr', { class: 'wkstart' }, h('th', { class: 'rl' }, '日期'), days.map((d, c) => h('td', { class: ('dl ' + tdc(c)).trim() }, d ? `${sel.m}/${d}` : ''))),
         h('tr', {}, h('th', { class: 'rl' }, '休假'), days.map((d, c) => h('td', { class: ('nm ' + tdc(c)).trim() }, d ? ((byDate.get(dstr(d)) || { leave: [] }).leave.map((a) => h('div', {}, nmEl(a)))) : ''))),
-        h('tr', {}, h('th', { class: 'rl' }, '上班'), days.map((d, c) => h('td', { class: ('nm wk ' + tdc(c)).trim() }, d ? [((byDate.get(dstr(d)) || { work: [] }).work.map((a) => h('div', {}, partMarks(dstr(d), a).length ? nameRed(a, partMarks(dstr(d), a)) : nmEl(a)))), partOf(dstr(d)).concat(supOf(dstr(d))).map((q) => h('div', {}, q.marks ? nameRed(q.a, q.marks) : [nmEl(q.a), h('span', { class: 'supsm' }, ' ' + q.t)])), HOL.is(dstr(d)) ? h('div', { class: 'holt' }, HOL.name(dstr(d))) : null] : '')))
+        h('tr', {}, h('th', { class: 'rl' }, '上班'), days.map((d, c) => h('td', { class: ('nm wk ' + tdc(c)).trim() }, d ? [((byDate.get(dstr(d)) || { work: [] }).work.map((a) => h('div', {}, marksOf(dstr(d), a).length ? nameRed(a, marksOf(dstr(d), a)) : nmEl(a)))), extraOf(dstr(d)).map((q) => h('div', {}, nameRed(q.a, q.marks))), HOL.is(dstr(d)) ? h('div', { class: 'holt' }, HOL.name(dstr(d))) : null] : '')))
       );
     }
     const head = h('tr', {}, h('th', { class: 'rl' }, ''), L.WEEK.map((t, c) => h('th', { class: c === 0 || c === 6 ? 'we' : '' }, '週' + t)));
@@ -402,9 +422,9 @@
       h('tr', { class: 'earlylab' }, h('td', { colspan: 8, class: 'early-t' }, labelEo, canE ? labelIn : null)),
       h('tr', {}, h('th', { class: 'rl' }, ''), L.WEEK.map((t, c) => h('th', { class: c === 0 || c === 6 ? 'we' : '' }, '週' + t))),
       h('tr', {}, h('th', { class: 'rl' }, '早班'), earlyCells));
-    if (partKeys.length) {
+    if (noteKeys.length) {
       rows.push(h('tr', { class: 'noterow' }, h('td', { colspan: 8, class: 'ptnote' }, h('b', {}, '備註：'),
-        partKeys.map((k, i) => { const [a, st, en] = k.split('|'); return h('span', { class: 'ptitem' }, h('span', { class: 'ptred' }, partKeys.length > 1 ? `※${i + 1}` : '※'), ` ${nameOf(a)} ${st}–${en} 請假`); }))));
+        noteKeys.map((k, i) => h('span', { class: 'ptitem' }, h('span', { class: 'ptred' }, noteKeys.length > 1 ? `※${i + 1}` : '※'), ' ' + noteText[k])))));
     }
 
     const sheet = h('div', { class: 'sheet cal' }, h('h3', {}, title),
