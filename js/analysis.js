@@ -134,9 +134,10 @@
     const mrows = months.map((m) => ({ m, ...sumRows(d.rows.filter((r) => r.ym === m)) }));
     const withData = mrows.filter((x) => x.cnt > 0 || x.amount > 0);
     const tot12 = sumRows(withData);
+    const avg12 = withData.length ? tot12.amount / withData.length : 0;
     const B = [
-      table(['年月', '業績', '總來客', '指定', '散客', '指定率'], mrows.map((x) => [x.m, num(x.amount), x.cnt, x.designated, x.walkin, pct1(x.designated, x.cnt)]),
-        ['近12月合計', num(tot12.amount), tot12.cnt, tot12.designated, tot12.walkin, pct1(tot12.designated, tot12.cnt)]),
+      table(['年月', '業績', '較月均', '總來客', '指定', '散客', '指定率'], mrows.map((x) => [x.m, num(x.amount), (x.cnt > 0 || x.amount > 0) && avg12 > 0 ? { t: pts(((x.amount - avg12) / avg12) * 100), c: up(x.amount - avg12) } : '—', x.cnt, x.designated, x.walkin, pct1(x.designated, x.cnt)]),
+        ['近12月合計', num(tot12.amount), '', tot12.cnt, tot12.designated, tot12.walkin, pct1(tot12.designated, tot12.cnt)]),
       h('p', { class: 'meta' }, `月均業績（有資料月份）：${num(withData.length ? tot12.amount / withData.length : 0)}`),
       charts(CH.bar({ title: '近12個月業績', labels: months.map((m) => m.slice(2)), values: mrows.map((x) => x.amount) }),
         CH.grouped({ title: '近12個月來客（指定／散客）', labels: months.map((m) => m.slice(2)), series: [{ name: '指定', values: mrows.map((x) => x.designated) }, { name: '散客', values: mrows.map((x) => x.walkin) }] }))
