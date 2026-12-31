@@ -244,14 +244,27 @@
     }
   }
   async function buildPdf(el) {
-    const c = await capture(el);
+    const M = 20, A4W = 595.28, A4H = 841.89;
+    const one = !!(el.classList && el.classList.contains('cal')); // 行事曆：撐滿一張 A4
+    let undo = null;
+    if (one && el.offsetWidth) {
+      const w = el.offsetWidth, hgt = el.offsetHeight;
+      const portrait = hgt / w >= 0.9;
+      const target = w * (portrait ? (A4H - 2 * M) / (A4W - 2 * M) : (A4W - 2 * M) / (A4H - 2 * M));
+      const tb = [...el.querySelectorAll('table')].sort((x, y) => y.offsetHeight - x.offsetHeight)[0];
+      if (tb && hgt < target) {
+        const old = tb.style.height;
+        tb.style.height = (tb.offsetHeight + (target - hgt)) + 'px';
+        undo = () => { tb.style.height = old; };
+      }
+    }
+    let c;
+    try { c = await capture(el); } finally { if (undo) undo(); }
     await loadLib('jspdf', () => window.jspdf);
     const { jsPDF } = window.jspdf;
-    const M = 20, A4W = 595.28, A4H = 841.89;
     const fit = (W, H) => Math.min((W - 2 * M) / c.width, (H - 2 * M) / c.height);
     const sl = fit(A4H, A4W), sp = fit(A4W, A4H); // 橫向、直向各自能放大的倍率
     const s = Math.max(sl, sp);
-    const one = el.classList && el.classList.contains('cal'); // 行事曆一律縮成單頁
     if (one || s * 2 >= 0.55) { // 放得下一頁且字夠大：縮放到單頁、置中
       const pdf = new jsPDF({ orientation: sl >= sp ? 'l' : 'p', unit: 'pt', format: 'a4' });
       const W = pdf.internal.pageSize.getWidth();
