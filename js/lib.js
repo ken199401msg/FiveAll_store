@@ -251,7 +251,8 @@
     const fit = (W, H) => Math.min((W - 2 * M) / c.width, (H - 2 * M) / c.height);
     const sl = fit(A4H, A4W), sp = fit(A4W, A4H); // 橫向、直向各自能放大的倍率
     const s = Math.max(sl, sp);
-    if (s * 2 >= 0.55) { // 放得下一頁且字夠大：縮放到單頁、置中
+    const one = el.classList && el.classList.contains('cal'); // 行事曆一律縮成單頁
+    if (one || s * 2 >= 0.55) { // 放得下一頁且字夠大：縮放到單頁、置中
       const pdf = new jsPDF({ orientation: sl >= sp ? 'l' : 'p', unit: 'pt', format: 'a4' });
       const W = pdf.internal.pageSize.getWidth();
       const w = c.width * s, hh = c.height * s;
