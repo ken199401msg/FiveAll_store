@@ -1,0 +1,2 @@
+-- 年終核對：獎金改為單店歸單店；新增 yearend_flags（每年每師傅是否核發）與 yearend_flag_save RPC。
+-- year_end_data 改為各店各自計算獎金，匯總為兩店獎金相加。函式全文見資料庫。

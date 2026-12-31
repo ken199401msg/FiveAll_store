@@ -23,14 +23,16 @@
       h('button', { onclick: () => { sel.y = L.todayTW().y; render(); } }, '今年'));
     mount(...shell('yearend', h('h2', {}, '年終核對'), picker, body));
     try {
-      const [ths, res] = await Promise.all([L.therapists(), sb.rpc('year_end_data', { p_year: sel.y, p_store: sel.store === '匯總' ? null : sel.store })]);
+      const [ths, res, fl] = await Promise.all([L.therapists(), sb.rpc('year_end_data', { p_year: sel.y, p_store: sel.store === '匯總' ? null : sel.store }),
+        sb.from('yearend_flags').select('alias,paid').eq('year', sel.y)]);
       if (my !== seq) return;
       if (res.error) throw new Error(res.error.message);
-      body.replaceChildren(...build(ths, res.data || []));
+      const flags = {}; (fl.data || []).forEach((f) => { flags[f.alias] = f.paid; });
+      body.replaceChildren(...build(ths, res.data || [], flags));
     } catch (e) { if (my === seq) body.replaceChildren(h('div', { class: 'msg err' }, '讀取失敗：' + e.message)); }
   }
 
-  function build(ths, rows) {
+  function build(ths, rows, flags) {
     const title = `${sel.store} ${sel.y}年 年終核對`;
     const bn = {}; const by = {}; // bn：獎金（依兩店合併業績計算）；alias -> month(1-12) -> amount
     rows.forEach((r) => { const m = Number(String(r.ym).slice(5, 7)); ((by[r.alias] = by[r.alias] || {})[m] = Number(r.amount || 0)); (bn[r.alias] = bn[r.alias] || {})[m] = Number(r.bonus || 0); });
@@ -53,21 +55,38 @@
       return h('td', {}, h('div', { style: 'font-size:18px;font-weight:800;color:' + (b ? '#1a7f4b' : '#98a2b3') }, b ? L.num(b) : '未達標'), h('div', { style: 'font-size:11px;color:#667085;font-weight:400' }, L.num(v)));
     };
     const head = h('tr', {}, h('th', {}, '師傅'), mon.map((m) => h('th', {}, m + ' 月')), ['年總業績', '年終獎金合計'].map((t) => h('th', { }, t)));
-    const body = aliases.map((a) => {
-      const t = tot[a];
-      return h('tr', {}, h('td', { class: 'l' }, nameOf(a)), mon.map((m) => cell(amt(a, m), bonus(a, m))),
-        h('td', {}, L.num(t.sum)), h('td', { style: 'font-weight:800;font-size:16px' }, L.num(t.bon)));
-    });
-    const mtot = (m) => aliases.reduce((n, a) => n + amt(a, m), 0);
-    const mbon = (m) => aliases.reduce((n, a) => n + bonus(a, m), 0);
+    const paidOf = (a) => flags[a] !== false;
+    const canSet = APP.canEdit();
+    const setPaid = async (a, v, box) => {
+      box.disabled = true;
+      const { error } = await sb.rpc('yearend_flag_save', { p_year: sel.y, p_alias: a, p_paid: v });
+      if (error) { box.disabled = false; box.checked = !v; alert('儲存失敗：' + error.message); return; }
+      flags[a] = v; render();
+    };
+    const nameCell = (a) => h('td', { class: 'l' }, nameOf(a),
+      canSet ? h('label', { class: 'noexp', style: 'display:block;font-size:11px;font-weight:400;color:#667085;white-space:nowrap' },
+        (() => { const c = h('input', { type: 'checkbox', checked: paidOf(a) }); c.onchange = () => setPaid(a, c.checked, c); return c; })(), ' 核發') : '');
+    const rowOf = (a) => { const t = tot[a];
+      return h('tr', {}, nameCell(a), mon.map((m) => cell(amt(a, m), bonus(a, m))), h('td', {}, L.num(t.sum)), h('td', { style: 'font-weight:800;font-size:16px' }, L.num(t.bon))); };
+    // 全年業績為 0 或獎金合計為 0 的不顯示（不核發區只要有業績就顯示）
+    const payList = aliases.filter((a) => paidOf(a) && tot[a].sum > 0 && tot[a].bon > 0);
+    const hidden = aliases.filter((a) => paidOf(a) && !(tot[a].sum > 0 && tot[a].bon > 0));
+    const noList = aliases.filter((a) => !paidOf(a) && tot[a].sum > 0);
+    const mtot = (m) => payList.reduce((n, a) => n + amt(a, m), 0);
+    const mbon = (m) => payList.reduce((n, a) => n + bonus(a, m), 0);
     const foot = [
-      h('tr', { class: 'tot' }, h('td', { class: 'l' }, '業績合計'), mon.map((m) => h('td', {}, L.num(mtot(m)))), h('td', {}, L.num(aliases.reduce((n, a) => n + tot[a].sum, 0))), h('td', {}, L.num(aliases.reduce((n, a) => n + tot[a].bon, 0))), ),
+      h('tr', { class: 'tot' }, h('td', { class: 'l' }, '業績合計'), mon.map((m) => h('td', {}, L.num(mtot(m)))), h('td', {}, L.num(payList.reduce((n, a) => n + tot[a].sum, 0))), h('td', {}, L.num(payList.reduce((n, a) => n + tot[a].bon, 0))), ),
       h('tr', {}, h('td', { class: 'l' }, '當月獎金合計'), mon.map((m) => h('td', {}, L.num(mbon(m)))), ),
-      h('tr', {}, h('td', { class: 'l' }, '當月達標人數'), mon.map((m) => h('td', {}, aliases.filter((a) => bonus(a, m) > 0).length + ' 人')), )
+      h('tr', {}, h('td', { class: 'l' }, '當月達標人數'), mon.map((m) => h('td', {}, payList.filter((a) => bonus(a, m) > 0).length + ' 人')), )
     ];
+    const tables = [h('h4', {}, `核發名單（${payList.length} 人）`),
+      payList.length ? h('div', { class: 'tw' }, h('table', {}, h('thead', {}, head), h('tbody', {}, payList.map(rowOf)), h('tfoot', {}, foot))) : h('p', { class: 'meta' }, '目前沒有需核發的師傅。')];
+    if (noList.length) tables.push(h('h4', { style: 'margin-top:18px' }, `不核發（離職等，${noList.length} 人）`),
+      h('div', { class: 'tw' }, h('table', {}, h('thead', {}, head), h('tbody', {}, noList.map(rowOf)))));
+    if (hidden.length && canSet) tables.push(h('p', { class: 'meta noexp' }, `已隱藏 ${hidden.length} 位全年獎金為 0 的師傅：${hidden.map(nameOf).join('、')}（勾選區不顯示，不影響合計）。`));
     const sheet = h('div', { class: 'sheet' }, h('h3', {}, title),
-      h('div', { class: 'tw' }, h('table', {}, h('thead', {}, head), h('tbody', {}, body), h('tfoot', {}, foot))),
-      h('p', { class: 'meta' }, '月獎金：當月業績達 90,000 發 500，每多 10,000 加 500，未達標為 0。獎金依兩間店合併的當月業績計算；單店畫面只顯示該店業績。本頁為整年完整資料，不受「資料起始日」影響。'));
+      h('div', {}, tables),
+      h('p', { class: 'meta' }, '月獎金：當月業績達 90,000 發 500，每多 10,000 加 500，未達標為 0。單店歸單店：獎金依各店自己的當月業績計算；「匯總」是兩店獎金相加。本頁為整年完整資料，不受「資料起始日」影響。'));
     return [L.exportBar(() => sheet, () => title, () => ({ page: 'yearend', store: sel.store, year: sel.y })), sheet];
   }
 })();
