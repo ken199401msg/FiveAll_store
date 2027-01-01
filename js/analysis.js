@@ -136,11 +136,14 @@
     const tot12 = sumRows(withData);
     const avg12 = withData.length ? tot12.amount / withData.length : 0;
     const B = [
-      table(['年月', '業績', '較月均', '總來客', '指定', '散客', '指定率'], mrows.map((x) => [x.m, num(x.amount), (x.cnt > 0 || x.amount > 0) && avg12 > 0 ? { t: pts(((x.amount - avg12) / avg12) * 100), c: up(x.amount - avg12) } : '—', x.cnt, x.designated, x.walkin, pct1(x.designated, x.cnt)]),
+      table(['年月', '業績', '月均率', '總來客', '指定', '散客', '指定率'], mrows.map((x) => [x.m, num(x.amount), (x.cnt > 0 || x.amount > 0) && avg12 > 0 ? { t: pts(((x.amount - avg12) / avg12) * 100), c: up(x.amount - avg12) } : '—', x.cnt, x.designated, x.walkin, pct1(x.designated, x.cnt)]),
         ['近12月合計', num(tot12.amount), '', tot12.cnt, tot12.designated, tot12.walkin, pct1(tot12.designated, tot12.cnt)]),
       h('p', { class: 'meta' }, `月均業績（有資料月份）：${num(withData.length ? tot12.amount / withData.length : 0)}`),
-      charts(CH.bar({ title: '近12個月業績', labels: months.map((m) => m.slice(2)), values: mrows.map((x) => x.amount) }),
-        CH.grouped({ title: '近12個月來客（指定／散客）', labels: months.map((m) => m.slice(2)), series: [{ name: '指定', values: mrows.map((x) => x.designated) }, { name: '散客', values: mrows.map((x) => x.walkin) }] }))
+      charts(CH.bar({ title: '近12個月業績', labels: months.map((m) => m.slice(2)), values: mrows.map((x) => x.amount),
+        tips: (i) => { const x = mrows[i], pv = mrows[i - 1];
+          return [`${x.m}　業績 ${num(x.amount)}`, `月均率 ${avg12 > 0 && (x.amount > 0 || x.cnt > 0) ? pts(((x.amount - avg12) / avg12) * 100) : '—'}（月均 ${num(avg12)}）`,
+            `較上月 ${pv && pv.amount > 0 ? pts(((x.amount - pv.amount) / pv.amount) * 100) : '—'}`, `來客 ${x.cnt}　客單價 ${num(x.cnt ? x.amount / x.cnt : 0)}`, `指定率 ${pct1(x.designated, x.cnt)}`]; } }),
+        CH.grouped({ title: '近12個月來客（指定／散客）', labels: months.map((m) => m.slice(2)), tips: (i) => { const x = mrows[i]; return [`${x.m}　來客 ${x.cnt}`, `指定 ${x.designated}（${pct1(x.designated, x.cnt)}）`, `散客 ${x.walkin}（${pct1(x.walkin, x.cnt)}）`]; }, series: [{ name: '指定', values: mrows.map((x) => x.designated) }, { name: '散客', values: mrows.map((x) => x.walkin) }] }))
     ];
 
     // C：年度累計各師傅
@@ -208,16 +211,25 @@
     // 本月預估：歷史平均每日業績 × 預計出勤天數
     const hist = sumRows(past.map((k) => byM.get(k)));
     const avgDay = hist.work_days ? hist.amount / hist.work_days : 0;
-    const estAmount = avgDay * planned;
+    // 店月均率（去年同月）：店合計業績相對「該月往前 12 個月」月均的高低，用來反映淡旺季
+    const storeM = new Map([...groupBy(d.rows, (r) => r.ym)].map(([k, rs]) => [k, sumRows(rs).amount]));
+    const ly = addM(ym, -12);
+    const lyWin = Array.from({ length: 12 }, (_, i) => storeM.get(addM(ly, i - 11)) || 0).filter((v) => v > 0);
+    const lyAvg = lyWin.length ? lyWin.reduce((a, b) => a + b, 0) / lyWin.length : 0;
+    const lyAmt = storeM.get(ly) || 0;
+    const storeRate = lyAvg > 0 && lyAmt > 0 ? (lyAmt - lyAvg) / lyAvg : null; // 例 0.08 = 高於月均 8%
+    const factor = storeRate == null ? 1 : 1 + storeRate;
+    const baseA = avgDay * planned;
+    const estAmount = baseA * factor;
     const rate = d.rates[person];
     // B預估：（目前業績 ÷ 目前天數）× 本月天數
     const tw = L.todayTW();
     const elapsed = (sel.y === tw.y && sel.m === tw.m) ? tw.d : ((sel.y < tw.y || (sel.y === tw.y && sel.m < tw.m)) ? last : 0);
     const estB = elapsed > 0 ? cur.amount / elapsed * last : null;
-    const est = h('div', {}, h('h4', {}, 'A預估'), table(['歷史平均每日業績', '採用歷史月份', '預計出勤天數', 'A預估業績'], [[num(avgDay), past.length + ' 個月', planned + ' 天', num(estAmount)]]),
+    const est = h('div', {}, h('h4', {}, 'A預估'), table(['歷史平均每日業績', '採用歷史月份', '預計出勤天數', '調整前', `店月均率（${ly}）`, 'A預估業績'], [[num(avgDay), past.length + ' 個月', planned + ' 天', num(baseA), storeRate == null ? '—（無資料，不調整）' : { t: pts(storeRate * 100), c: up(storeRate) }, num(estAmount)]]),
       h('h4', {}, 'B預估'), table(['本月目前業績', '目前天數', '本月天數', 'B預估業績'], [[num(cur.amount), elapsed ? elapsed + ' 天' : '—', last + ' 天', estB == null ? '—' : num(estB)]]),
       h('p', { class: 'meta' }, 'B公式：（目前業績 ÷ 目前天數）× 本月天數。'),
-      h('p', { class: 'meta' }, 'A公式：歷史總業績 ÷ 歷史總出勤天數 × 本月預計出勤天數（有排班表：本月天數 − 排定休假天數；未排班：預設 26 天）。'));
+      h('p', { class: 'meta' }, 'A公式：歷史總業績 ÷ 歷史總出勤天數 × 本月預計出勤天數 × （1 + 店去年同月的月均率）。預計出勤天數＝有排班表：本月天數 − 排定休假天數；未排班：預設 26 天。月均率＝該月店業績相對「該月往前 12 個月」月均的高低。'));
 
     // 薪資試算：只有超級管理員、帳務可見，且不會出現在輸出的 PDF／圖片
     let salary = null;
@@ -242,7 +254,7 @@
     const m12 = months.map((m) => ({ m, ...(byM.get(m) || { amount: 0, cnt: 0, walkin: 0, designated: 0 }) }));
     const M12 = [
       table(['年月', '業績', '來客', '指定', '指定率', '客單價'], m12.filter((x) => x.cnt > 0 || x.amount > 0).map((x) => [x.m, num(x.amount), x.cnt, x.designated, pct1(x.designated, x.cnt), num(x.cnt ? x.amount / x.cnt : 0)])),
-      charts(CH.combo({ title: '近12個月業績／來客／指定', labels: months.map((m) => m.slice(2)), bars: { name: '業績', values: m12.map((x) => x.amount) }, lines: [{ name: '來客', values: m12.map((x) => x.cnt) }, { name: '指定', values: m12.map((x) => x.designated), color: '#2e8b57' }] }))
+      charts(CH.combo({ title: '近12個月業績／來客／指定', labels: months.map((m) => m.slice(2)), tips: (i) => { const x = m12[i]; return [`${x.m}　業績 ${num(x.amount)}`, `來客 ${x.cnt}　指定 ${x.designated}（${pct1(x.designated, x.cnt)}）`, `客單價 ${num(x.cnt ? x.amount / x.cnt : 0)}`]; }, bars: { name: '業績', values: m12.map((x) => x.amount) }, lines: [{ name: '來客', values: m12.map((x) => x.cnt) }, { name: '指定', values: m12.map((x) => x.designated), color: '#2e8b57' }] }))
     ];
 
     // 本月日業績明細

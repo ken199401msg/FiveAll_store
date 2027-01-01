@@ -339,3 +339,5 @@ details.recon>summary{font-weight:700;color:#12507a;font-size:17px}
 .exporting .calt tr.noterow td{font-size:24px}
 .ptitem{margin-right:22px;white-space:nowrap}
 .ptitem .ptred{font-weight:700}
+.ctip{position:absolute;z-index:5;background:rgba(29,39,51,.94);color:#fff;border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.5;pointer-events:none;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.ctip b{display:block;margin-bottom:2px;font-size:14px}

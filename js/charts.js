@@ -53,6 +53,41 @@
     });
   }
   const wrap = (svg) => { const d = document.createElement('div'); d.className = 'chart'; d.append(svg); return d; };
+
+  /* 互動：點（或觸碰）某一欄，跳出該欄的詳細分析；再點同欄或點別處收起。提示與反白不會進輸出圖片。 */
+  function interactive(f, wrapper, labels, step, tipOf) {
+    const hl = s('rect', { x: 0, y: f.m.t, width: step, height: f.ph, fill: '#145d83', opacity: 0.10, class: 'noexp', visibility: 'hidden', 'pointer-events': 'none' });
+    f.svg.append(hl);
+    const tip = document.createElement('div');
+    tip.className = 'ctip noexp'; tip.hidden = true;
+    wrapper.style.position = 'relative'; wrapper.append(tip);
+    let cur = -1;
+    const hide = () => { cur = -1; tip.hidden = true; hl.setAttribute('visibility', 'hidden'); };
+    labels.forEach((_, i) => {
+      const r = s('rect', { x: f.m.l + step * i, y: f.m.t, width: step, height: f.ph, fill: 'transparent', style: 'cursor:pointer' });
+      r.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (cur === i) { hide(); return; }
+        cur = i;
+        const lines = tipOf(i);
+        tip.replaceChildren();
+        const t = document.createElement('b'); t.textContent = lines[0]; tip.append(t);
+        lines.slice(1).forEach((ln) => { const d = document.createElement('div'); d.textContent = ln; tip.append(d); });
+        tip.hidden = false;
+        hl.setAttribute('x', f.m.l + step * i); hl.setAttribute('visibility', 'visible');
+        const box = wrapper.getBoundingClientRect(), k = box.width / f.W;
+        const cx = (f.m.l + step * i + step / 2) * k;
+        tip.style.left = Math.max(4, Math.min(cx - tip.offsetWidth / 2, box.width - tip.offsetWidth - 4)) + 'px';
+        tip.style.top = Math.max(4, (f.m.t * k) - 4) + 'px';
+      });
+      f.svg.append(r);
+    });
+    document.addEventListener('click', (e) => { if (!wrapper.contains(e.target)) hide(); });
+    return wrapper;
+  }
+  const pct = (a, b) => (b > 0 ? (a / b * 100).toFixed(1) + '%' : '—');
+  const vs = (v, avg) => (avg > 0 ? ((v - avg) / avg * 100 >= 0 ? '+' : '') + ((v - avg) / avg * 100).toFixed(1) + '%' : '—');
+  const custom = (o, i) => (o.tips ? (typeof o.tips === 'function' ? o.tips(i) : o.tips[i]) : null);
   const valueLabel = (f, x, y, v, color) => f.svg.append(s('text', { x, y: y - 3, 'text-anchor': 'middle', 'font-size': 10, fill: color || '#333' }, fmt(v)));
 
   /* 單系列長條圖 */
@@ -66,7 +101,9 @@
       if (o.labels.length <= 12) valueLabel(f, x + bw / 2, y, v);
     });
     xLabels(f, o.labels, step);
-    return wrap(f.svg);
+    const total = o.values.reduce((a, b) => a + b, 0), wd = o.values.filter((v) => v > 0), avg = wd.length ? total / wd.length : 0;
+    const rank = (v) => 1 + o.values.filter((x) => x > v).length;
+    return interactive(f, wrap(f.svg), o.labels, step, (i) => custom(o, i) || [o.labels[i], `${o.unit || ''}${fmt(o.values[i])}`, `占合計 ${pct(o.values[i], total)}`, `較平均 ${vs(o.values[i], avg)}`, `第 ${rank(o.values[i])} 名（共 ${o.values.length}）`]);
   }
 
   /* 多系列並排長條圖 */
@@ -81,7 +118,11 @@
     }));
     legend(f, o.series.map((se, si) => [se.name, se.color || COLORS[si]]));
     xLabels(f, o.labels, step);
-    return wrap(f.svg);
+    return interactive(f, wrap(f.svg), o.labels, step, (i) => {
+      const c = custom(o, i); if (c) return c;
+      const sum = o.series.reduce((a, se) => a + se.values[i], 0);
+      return [o.labels[i], ...o.series.map((se) => `${se.name} ${fmt(se.values[i])}（${pct(se.values[i], sum)}）`), `合計 ${fmt(sum)}`];
+    });
   }
 
   /* 長條（左軸）＋折線（右軸） */
@@ -102,7 +143,8 @@
     });
     legend(f, [[o.bars.name, COLORS[0]], ...o.lines.map((li, k) => [li.name, li.color || COLORS[k + 1], true])]);
     xLabels(f, o.labels, step);
-    return wrap(f.svg);
+    const bt = o.bars.values.filter((v) => v > 0), bavg = bt.length ? bt.reduce((a, b) => a + b, 0) / bt.length : 0;
+    return interactive(f, wrap(f.svg), o.labels, step, (i) => custom(o, i) || [o.labels[i], `${o.bars.name} ${fmt(o.bars.values[i])}（較平均 ${vs(o.bars.values[i], bavg)}）`, ...o.lines.map((li) => `${li.name} ${fmt(li.values[i])}`)]);
   }
 
   window.CH = { bar, grouped, combo, COLORS };
