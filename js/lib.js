@@ -219,7 +219,31 @@
     });
     return loading[name];
   }
-  async function capture(el) {
+  const isCal = (el) => !!(el.classList && el.classList.contains('cal'));
+  /* 行事曆輸出：在輸出樣式下量尺寸，必要時把表格拉高到 A4 比例（直向或橫向依內容），回傳還原函式 */
+  function stretchA4(el) {
+    const w = el.offsetWidth, hgt = el.offsetHeight;
+    if (!w) return null;
+    const portrait = hgt / w >= 0.9;
+    const target = w * (portrait ? 1.4142 : 0.7071);
+    const tb = [...el.querySelectorAll('table')].sort((x, y) => y.offsetHeight - x.offsetHeight)[0];
+    if (!tb || hgt >= target) return null;
+    const old = tb.style.height;
+    tb.style.height = (tb.offsetHeight + (target - hgt)) + 'px';
+    return () => { tb.style.height = old; };
+  }
+  /* 貼到 A4 比例的白底畫布（內容縮放置中），讓分享的圖片也是 A4 */
+  function toA4Canvas(c) {
+    const portrait = c.height / c.width >= 0.9, r = portrait ? 1.4142 : 0.7071;
+    const pad = 0.03;
+    let W = c.width * (1 + pad * 2), H = W * r;
+    if (H < c.height * (1 + pad * 2)) { H = c.height * (1 + pad * 2); W = H / r; }
+    const o = document.createElement('canvas'); o.width = Math.round(W); o.height = Math.round(H);
+    const g = o.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, o.width, o.height);
+    g.drawImage(c, Math.round((o.width - c.width) / 2), Math.round((o.height - c.height) / 2));
+    return o;
+  }
+  async function capture(el, a4) {
     await loadLib('html2canvas', () => window.html2canvas);
     const wraps = [el, ...el.querySelectorAll('.tw')];
     const saved = wraps.map((w) => w.style.overflow);
@@ -232,10 +256,14 @@
     el.classList.add('exporting'); // 緊湊大字、不換行、寬度依內容
     const noWm = / cal\b/.test(' ' + el.className); // 行事曆輸出不加浮水印
     const unmark = APP.protect && !noWm ? APP.protect.attach(el) : () => {};
+    let undoA4 = null;
     try {
       await new Promise((r) => setTimeout(r, 50));
+      undoA4 = a4 ? stretchA4(el) : null;
+      if (undoA4) await new Promise((r) => setTimeout(r, 30));
       return await window.html2canvas(el, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
     } finally {
+      if (undoA4) undoA4();
       unmark();
       rootSt.setProperty('--fs', fsPrev || '1');
       el.classList.remove('exporting');
@@ -245,21 +273,8 @@
   }
   async function buildPdf(el) {
     const M = 20, A4W = 595.28, A4H = 841.89;
-    const one = !!(el.classList && el.classList.contains('cal')); // 行事曆：撐滿一張 A4
-    let undo = null;
-    if (one && el.offsetWidth) {
-      const w = el.offsetWidth, hgt = el.offsetHeight;
-      const portrait = hgt / w >= 0.9;
-      const target = w * (portrait ? (A4H - 2 * M) / (A4W - 2 * M) : (A4W - 2 * M) / (A4H - 2 * M));
-      const tb = [...el.querySelectorAll('table')].sort((x, y) => y.offsetHeight - x.offsetHeight)[0];
-      if (tb && hgt < target) {
-        const old = tb.style.height;
-        tb.style.height = (tb.offsetHeight + (target - hgt)) + 'px';
-        undo = () => { tb.style.height = old; };
-      }
-    }
-    let c;
-    try { c = await capture(el); } finally { if (undo) undo(); }
+    const one = isCal(el); // 行事曆：撐滿一張 A4
+    const c = await capture(el, one);
     await loadLib('jspdf', () => window.jspdf);
     const { jsPDF } = window.jspdf;
     const fit = (W, H) => Math.min((W - 2 * M) / c.width, (H - 2 * M) / c.height);
@@ -288,7 +303,9 @@
   }
   async function toPdf(el, name) { (await buildPdf(el)).save(name + '.pdf'); }
   async function toImage(el, name) {
-    const c = await capture(el);
+    const cal = isCal(el);
+    let c = await capture(el, cal);
+    if (cal) c = toA4Canvas(c);
     const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
     const file = new File([blob], name + '.png', { type: 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
