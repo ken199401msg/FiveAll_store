@@ -219,13 +219,20 @@
     });
     return loading[name];
   }
+  /* ★ 行事曆輸出規格（已定案，請勿更動；日後改版必須維持）★
+     - 分享圖片、輸出 PDF、分享 PDF 一律是 A4 比例（長:寬 = √2），兩家店尺寸一致
+     - 內容高寬比 ≥ 0.9 用直向，否則橫向
+     - 內容比 A4 短：表格列自動拉高撐滿；比 A4 長：整張縮小置中、兩側留白
+     - PDF 一律單頁（四邊 20pt 邊界）；圖片四周留白 3%
+     - 行事曆輸出不加浮水印；提示、勾選等 .noexp 元素不輸出 */
+  const CAL_EXPORT = Object.freeze({ ratio: Math.SQRT2, portraitAt: 0.9, imgPad: 0.03, pdfMargin: 20, singlePage: true });
   const isCal = (el) => !!(el.classList && el.classList.contains('cal'));
   /* 行事曆輸出：在輸出樣式下量尺寸，必要時把表格拉高到 A4 比例（直向或橫向依內容），回傳還原函式 */
   function stretchA4(el) {
     const w = el.offsetWidth, hgt = el.offsetHeight;
     if (!w) return null;
-    const portrait = hgt / w >= 0.9;
-    const target = w * (portrait ? 1.4142 : 0.7071);
+    const portrait = hgt / w >= CAL_EXPORT.portraitAt;
+    const target = w * (portrait ? CAL_EXPORT.ratio : 1 / CAL_EXPORT.ratio);
     const tb = [...el.querySelectorAll('table')].sort((x, y) => y.offsetHeight - x.offsetHeight)[0];
     if (!tb || hgt >= target) return null;
     const old = tb.style.height;
@@ -234,8 +241,8 @@
   }
   /* 貼到 A4 比例的白底畫布（內容縮放置中），讓分享的圖片也是 A4 */
   function toA4Canvas(c) {
-    const portrait = c.height / c.width >= 0.9, r = portrait ? 1.4142 : 0.7071;
-    const pad = 0.03;
+    const portrait = c.height / c.width >= CAL_EXPORT.portraitAt, r = portrait ? CAL_EXPORT.ratio : 1 / CAL_EXPORT.ratio;
+    const pad = CAL_EXPORT.imgPad;
     let W = c.width * (1 + pad * 2), H = W * r;
     if (H < c.height * (1 + pad * 2)) { H = c.height * (1 + pad * 2); W = H / r; }
     const o = document.createElement('canvas'); o.width = Math.round(W); o.height = Math.round(H);
@@ -272,7 +279,7 @@
     }
   }
   async function buildPdf(el) {
-    const M = 20, A4W = 595.28, A4H = 841.89;
+    const M = CAL_EXPORT.pdfMargin, A4W = 595.28, A4H = 841.89;
     const one = isCal(el); // 行事曆：撐滿一張 A4
     const c = await capture(el, one);
     await loadLib('jspdf', () => window.jspdf);
